@@ -79,4 +79,19 @@ setTimeout(() => {
 
     assert.ok(!overlapped(marks()), 'two streaming codex processes overlapped');
   });
+
+  it('serializes model catalog probes with codex chat via withLock', async () => {
+    const { readCatalog, resetCatalogCache } = require('../../src/infra/model-catalog');
+    resetCatalogCache();
+    fs.writeFileSync(ledger, '');
+
+    await Promise.all([
+      codex.chat({ prompt: 'ping', model: 'codex' }),
+      readCatalog('codex'),
+    ]);
+
+    const entries = marks();
+    assert.equal(entries.filter((e) => e === 'start').length, 2, 'both chat and catalog probe ran');
+    assert.ok(!overlapped(entries), `catalog probe overlapped with codex chat: ${entries.join(',')}`);
+  });
 });

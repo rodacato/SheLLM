@@ -35,6 +35,38 @@ describe('CLI working directory', () => {
     assert.ok(await waitUntilGone(err.stdout));
   });
 
+  it('removes the directory when spawn throws synchronously', async () => {
+    const before = new Set(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('shellm-')));
+    await assert.rejects(() => execute('node\0bad', []), /ERR_INVALID_ARG_VALUE|null byte/i);
+    const leaked = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('shellm-') && !before.has(n));
+    assert.deepStrictEqual(leaked, [], `temp workdir leaked after sync spawn throw: ${leaked.join(', ')}`);
+  });
+
+  it('clears the SIGKILL escalation timer when a timed-out process exits promptly on SIGTERM', async (t) => {
+    const cleared = [];
+    const scheduled = [];
+    const origSetTimeout = global.setTimeout;
+    const origClearTimeout = global.clearTimeout;
+    t.mock.method(global, 'setTimeout', (fn, ms, ...args) => {
+      const handle = origSetTimeout(fn, ms, ...args);
+      if (ms === 5000) scheduled.push(handle);
+      return handle;
+    });
+    t.mock.method(global, 'clearTimeout', (handle) => {
+      cleared.push(handle);
+      return origClearTimeout(handle);
+    });
+
+    await assert.rejects(
+      () => execute('node', ['-e', 'setInterval(() => {}, 1000)'], { timeout: 100 }),
+      (err) => err.timeout === true,
+    );
+
+    for (let i = 0; i < 50 && !scheduled.some((h) => cleared.includes(h)); i++) await sleep(10);
+    assert.strictEqual(scheduled.length, 1, 'expected one 5s SIGKILL escalation timer');
+    assert.ok(cleared.includes(scheduled[0]), 'SIGKILL escalation timer was not cleared after SIGTERM exit');
+  });
+
   it('streams from outside the repository and cleans up', async () => {
     let workdir = '';
     for await (const event of executeStream('node', PRINT_CWD)) {

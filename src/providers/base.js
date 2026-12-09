@@ -51,12 +51,18 @@ function createWorkdir(files = {}) {
 // Node emits 'close' after 'error' too, so a CLI that never started still loses its directory.
 function spawnInWorkdir(command, args, env, { files, input } = {}) {
   const workdir = createWorkdir(files);
-  const proc = spawn(command, args, {
-    stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
-    cwd: workdir,
-    env: buildSafeEnv(env),
-    detached: true,
-  });
+  let proc;
+  try {
+    proc = spawn(command, args, {
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+      cwd: workdir,
+      env: buildSafeEnv(env),
+      detached: true,
+    });
+  } catch (err) {
+    fs.rmSync(workdir, { recursive: true, force: true });
+    throw err;
+  }
   // Decoding each pipe read on its own turned a multi-byte character split across two reads into
   // two U+FFFD; a streaming decoder holds the partial bytes until the rest arrives.
   proc.stdout.setEncoding('utf8');
@@ -107,13 +113,21 @@ function execute(command, args, { timeout = getTimeoutMs(), env, files, input } 
       }
     });
 
+    let killTimer = null;
+    const clearTimers = () => {
+      clearTimeout(timer);
+      clearTimeout(killTimer);
+      killTimer = null;
+    };
+
     const timer = setTimeout(() => {
       if (settled) return;
       // Graceful: SIGTERM first, then SIGKILL after 5s
       killGroup('SIGTERM');
-      setTimeout(() => {
+      killTimer = setTimeout(() => {
         killGroup('SIGKILL');
-      }, 5000).unref();
+      }, 5000);
+      killTimer.unref();
       settled = true;
       reject({
         code: null,
@@ -125,9 +139,9 @@ function execute(command, args, { timeout = getTimeoutMs(), env, files, input } 
     }, timeout);
 
     proc.on('close', (code) => {
+      clearTimers();
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
       const duration_ms = Date.now() - startTime;
       if (code === 0 && _stdoutTruncated) {
         reject({ code, stdout, stderr: `the CLI's output passed the ${MAX_OUTPUT / 1024 / 1024} MB cap and was cut, so it is not returned; ask for a shorter answer or stream it`, duration_ms, timeout: false, truncated: true });
@@ -139,9 +153,9 @@ function execute(command, args, { timeout = getTimeoutMs(), env, files, input } 
     });
 
     proc.on('error', (err) => {
+      clearTimers();
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
       reject({
         code: -1,
         stdout: '',
@@ -180,10 +194,12 @@ async function* executeStream(command, args, { timeout = getTimeoutMs(), env, si
 
   // Timeout safety net
   let timedOut = false;
+  let killTimer = null;
   const timer = setTimeout(() => {
     timedOut = true;
     killGroup('SIGTERM');
-    setTimeout(() => { killGroup('SIGKILL'); }, 5000).unref();
+    killTimer = setTimeout(() => { killGroup('SIGKILL'); }, 5000);
+    killTimer.unref();
   }, timeout);
 
   // Convert stdout events to an async iterable via a queue
@@ -200,6 +216,8 @@ async function* executeStream(command, args, { timeout = getTimeoutMs(), env, si
 
   proc.on('close', (code, sig) => {
     clearTimeout(timer);
+    clearTimeout(killTimer);
+    killTimer = null;
     exitCode = code;
     exitSignal = sig;
     done = true;
@@ -208,6 +226,8 @@ async function* executeStream(command, args, { timeout = getTimeoutMs(), env, si
 
   proc.on('error', (err) => {
     clearTimeout(timer);
+    clearTimeout(killTimer);
+    killTimer = null;
     stderr = err.message;
     exitCode = -1;
     done = true;

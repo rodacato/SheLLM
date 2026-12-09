@@ -145,3 +145,101 @@ describe('server hardening (Phase 7)', () => {
     assert.match(res.body.error.message, /max_tokens/);
   });
 });
+
+describe('gracefulShutdown', () => {
+  const { once } = require('node:events');
+  const { setImmediate: nextTurn } = require('node:timers/promises');
+  let serverMod;
+  let dbMod;
+  let originalHost;
+
+  before(() => {
+    originalHost = process.env.HOST;
+    dbMod = require('../src/db');
+    serverMod = require('../src/server');
+  });
+
+  after(() => {
+    if (originalHost === undefined) delete process.env.HOST;
+    else process.env.HOST = originalHost;
+    try { dbMod.closeDb(); } catch { /* ignore */ }
+  });
+
+  it('closes primary and extra servers, calls closeIdleConnections, closes DB, then exits 0', async (t) => {
+    dbMod.initDb(':memory:');
+    assert.ok(dbMod.getDb(), 'DB is open before shutdown');
+
+    let exitCode = null;
+    let exitedResolve;
+    const exited = new Promise((resolve) => { exitedResolve = resolve; });
+    t.mock.method(process, 'exit', (code) => {
+      exitCode = code;
+      exitedResolve(code);
+    });
+
+    process.env.HOST = '127.0.0.1,::1';
+    const server = serverMod.startServer({ port: 0 });
+    await once(server, 'listening');
+    await nextTurn();
+    const { port } = server.address();
+
+    let idleClosed = 0;
+    const origCloseIdle = server.closeIdleConnections?.bind(server);
+    server.closeIdleConnections = () => {
+      idleClosed += 1;
+      origCloseIdle?.();
+    };
+
+    serverMod.gracefulShutdown(server, 'SIGTERM');
+    await exited;
+
+    assert.strictEqual(exitCode, 0);
+    assert.ok(idleClosed >= 1, 'closeIdleConnections was called on primary server');
+    assert.strictEqual(server.listening, false, 'primary server is closed');
+    assert.strictEqual(dbMod.getDb(), null, 'DB is closed before exit');
+
+    // Confirm the extra listener on ::1 was closed before process.exit(0)
+    const http = require('node:http');
+    await assert.rejects(
+      () => new Promise((resolve, reject) => {
+        http.get({ host: '::1', port, path: '/health', agent: false }, (res) => { res.resume(); resolve(res.statusCode); })
+          .on('error', reject);
+      }),
+      { code: 'ECONNREFUSED' },
+    );
+  });
+
+  it('waits for all listeners to finish closing before closing DB and exiting, and exits 1 on second signal', async (t) => {
+    dbMod.initDb(':memory:');
+    const exitCodes = [];
+    let finishedResolve;
+    const finished = new Promise((resolve) => { finishedResolve = resolve; });
+    t.mock.method(process, 'exit', (code) => {
+      exitCodes.push(code);
+      if (code === 0) finishedResolve();
+    });
+
+    let closeCb;
+    let idleCalled = false;
+    const fakeServer = {
+      listening: true,
+      close(cb) { closeCb = cb; },
+      closeIdleConnections() { idleCalled = true; },
+    };
+
+    serverMod.gracefulShutdown(fakeServer, 'SIGTERM');
+    assert.strictEqual(idleCalled, true, 'closeIdleConnections called immediately');
+    assert.ok(dbMod.getDb(), 'DB stays open while connections are still draining');
+    assert.deepStrictEqual(exitCodes, []);
+
+    // A second signal while already draining forces immediate exit(1)
+    serverMod.gracefulShutdown(fakeServer, 'SIGINT');
+    assert.deepStrictEqual(exitCodes, [1]);
+
+    // Completing server.close finishes graceful shutdown cleanly
+    closeCb();
+    await finished;
+    assert.strictEqual(dbMod.getDb(), null, 'DB closed once server finished draining');
+    assert.deepStrictEqual(exitCodes, [1, 0]);
+  });
+});

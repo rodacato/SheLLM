@@ -16,15 +16,20 @@ function run(args) {
     process.env.PORT = values.port;
   }
 
-  const { startServer, gracefulShutdown } = require(SERVER_SCRIPT);
+  const { boot } = require(SERVER_SCRIPT);
+  const config = require('../config');
+  const scheme = config.get('SHELLM_TLS_CERT') && config.get('SHELLM_TLS_KEY') ? 'https' : 'http';
 
-  const server = startServer({}, (listening) => {
-    const { address, port } = listening.address();
-    console.log(`SheLLM running on http://${address}:${port} (Ctrl+C to stop)`);
+  return boot({
+    onListening(listening) {
+      const { address, port } = listening.address();
+      const host = address.includes(':') ? `[${address}]` : address;
+      console.log(`SheLLM running on ${scheme}://${host}:${port} (Ctrl+C to stop)`);
+    },
+  }).catch((err) => {
+    console.error(`SheLLM failed to start: ${err.message}`);
+    process.exit(1);
   });
-
-  process.on('SIGTERM', () => gracefulShutdown(server, 'SIGTERM'));
-  process.on('SIGINT', () => gracefulShutdown(server, 'SIGINT'));
 }
 
 module.exports = { run };

@@ -48,8 +48,10 @@ async function probe(provider) {
   const lister = LISTERS[provider];
   if (!lister) return null;
   const { engines } = require('../routing/engines');
+  const engine = engines[provider];
+  const run = () => lister({ env: engine?.env });
   try {
-    return await lister({ env: engines[provider]?.env });
+    return engine?.withLock ? await engine.withLock(run) : await run();
   } catch {
     return null;
   }

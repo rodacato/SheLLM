@@ -5,7 +5,8 @@ const config = require('../config');
 
 function baseUrl() {
   const host = config.get('HOST')[0];
-  return `http://${host.includes(':') ? `[${host}]` : host}:${config.get('PORT')}`;
+  const scheme = config.get('SHELLM_TLS_CERT') && config.get('SHELLM_TLS_KEY') ? 'https' : 'http';
+  return `${scheme}://${host.includes(':') ? `[${host}]` : host}:${config.get('PORT')}`;
 }
 
 // What the running process says about itself: the build it serves and whether any provider can
