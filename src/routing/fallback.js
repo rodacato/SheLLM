@@ -8,7 +8,7 @@ const config = require('../config');
 
 const FALLBACK_ORDER_ENV = config.get('SHELLM_FALLBACK_ORDER');
 
-async function routeWithFallback({ model, prompt, parts, system, max_tokens, temperature, top_p, response_format, effort, longContext, request_id, job }) {
+async function routeWithFallback({ model, prompt, parts, system, max_tokens, temperature, top_p, response_format, effort, longContext, request_id, allowedModels, job }) {
   const primary = resolveProvider(model);
   if (!primary) {
     throw invalidRequest(`Unknown provider: ${model}`);
@@ -27,8 +27,11 @@ async function routeWithFallback({ model, prompt, parts, system, max_tokens, tem
       fallbackNames = Object.keys(engines);
     }
   }
+  // A candidate runs its own default model, so a key limited to some models may only fall back to
+  // a provider it could have asked for by name.
+  const keyMayUse = (name) => !allowedModels?.length || allowedModels.includes(name);
   for (const name of fallbackNames) {
-    if (engines[name] && engines[name].name !== primary.name) {
+    if (engines[name] && engines[name].name !== primary.name && keyMayUse(engines[name].name)) {
       candidates.push(engines[name]);
     }
   }
@@ -43,12 +46,14 @@ async function routeWithFallback({ model, prompt, parts, system, max_tokens, tem
 
     const probe = holdsProbe(candidate.name);
     const startTime = Date.now();
+    // A model id belongs to one provider; the next one runs its own default instead.
+    const candidateModel = candidate === primary ? model : candidate.name;
     try {
       const result = await queue.enqueue(({ queued_ms, position }) => {
         const cliStart = Date.now();
-        return candidate.chat({ prompt, parts, system, max_tokens, temperature, top_p, response_format, effort, longContext, model })
+        return candidate.chat({ prompt, parts, system, max_tokens, temperature, top_p, response_format, effort, longContext, model: candidateModel })
           .then((r) => ({ ...r, queued_ms, queue_position: position, cli_ms: Date.now() - cliStart }), (err) => { throw blame(err, candidate.name, Date.now() - cliStart); });
-      }, { ...job, provider: candidate.name, model: model || candidate.name });
+      }, { ...job, provider: candidate.name, model: candidateModel || candidate.name });
       recordSuccess(candidate.name);
 
       const isFallback = candidate.name !== primary.name;

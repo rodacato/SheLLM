@@ -232,7 +232,9 @@ something is wrong. You can also set it yourself to correlate with your own logs
 
 SheLLM never retries for you, by design; the one exception is cross-provider fallback, off unless
 the server sets `SHELLM_FALLBACK_ENABLED`. A request can send `x-shellm-allow-fallback: false` to
-opt out while it is on; it cannot turn fallback on when the server has it off. If
+opt out while it is on; it cannot turn fallback on when the server has it off. The provider that
+takes over answers on its own default model, whatever model the request named, and a key with a
+model list falls back only to a provider that list names. If
 you retry, do it on 502/503/504 with a backoff, and never on 429 before `Retry-After`.
 
 ## 8. Limits you will hit
