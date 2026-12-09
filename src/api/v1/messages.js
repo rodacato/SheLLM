@@ -262,7 +262,7 @@ async function messagesHandler(req, res) {
 
   try {
     const allowFallback = req.headers['x-shellm-allow-fallback'] !== 'false';
-    const result = await route({ model, prompt, system, max_tokens, temperature, top_p, response_format, effort, longContext, request_id: req.requestId, allowFallback, job: jobFor(req) });
+    const result = await route({ model, prompt, system, max_tokens, temperature, top_p, response_format, effort, longContext, request_id: req.requestId, allowFallback, allowedModels: req.allowedModels, job: jobFor(req) });
     res.locals.provider = result.provider;
     res.locals.queued_ms = result.queued_ms ?? null;
     res.locals.cli_ms = result.cli_ms ?? null;

@@ -57,6 +57,29 @@ describe('router fallback', () => {
     assert.strictEqual(result.original_provider, 'claude');
   });
 
+  it('runs the fallback provider on its own default model, not the one asked of the primary', async () => {
+    const { execute } = require('../../src/providers/base.js');
+    const result = await route({ model: 'claude-sonnet', prompt: 'hello' });
+    assert.strictEqual(result.provider, 'codex');
+    const [cmd, args] = execute.mock.calls.at(-1).arguments;
+    assert.strictEqual(cmd, 'codex');
+    assert.ok(!args.includes('claude-sonnet'), `codex was handed the claude model: ${args.join(' ')}`);
+  });
+
+  it('never falls back to a provider the key is not allowed to use', async () => {
+    const { execute } = require('../../src/providers/base.js');
+    const before = execute.mock.calls.filter((call) => call.arguments[0] === 'codex').length;
+    await assert.rejects(
+      () => route({ model: 'claude-sonnet', prompt: 'hello', allowedModels: ['claude-sonnet'] }),
+      (err) => err.status === 503,
+    );
+    const after = execute.mock.calls.filter((call) => call.arguments[0] === 'codex').length;
+    assert.strictEqual(after, before, 'codex ran for a key restricted to claude-sonnet');
+
+    const allowed = await route({ model: 'claude-sonnet', prompt: 'hello', allowedModels: ['claude-sonnet', 'codex'] });
+    assert.strictEqual(allowed.provider, 'codex');
+  });
+
   it('routes directly when primary is healthy', async () => {
     const result = await route({ model: 'codex', prompt: 'hello' });
     assert.strictEqual(result.provider, 'codex');
