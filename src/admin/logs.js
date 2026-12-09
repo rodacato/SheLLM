@@ -1,7 +1,8 @@
 'use strict';
 
 const { Router } = require('express');
-const { getDb } = require('../db');
+const { getDb, insertAuditLog } = require('../db');
+const { monthStartUtc, toSqliteDatetime } = require('../lib/time');
 
 const router = Router();
 
@@ -107,12 +108,21 @@ router.get('/logs', (req, res) => {
   res.json({ logs, total, limit, offset });
 });
 
+// A key's monthly spend is summed from these rows (ADR-0013), so the rows that make it up survive
+// the clear: deleting them would hand every capped key its budget back.
+const SPEND_ROW = 'client_id IS NOT NULL AND COALESCE(cost_usd, cost_estimate_usd) IS NOT NULL AND created_at >= ?';
+
 router.delete('/logs', (req, res) => {
   const db = getDb();
-  if (!db) return res.json({ deleted: 0 });
+  if (!db) return res.json({ deleted: 0, kept: 0 });
 
-  const result = db.prepare('DELETE FROM request_logs').run();
-  res.json({ deleted: result.changes });
+  const since = toSqliteDatetime(monthStartUtc());
+  const { deleted, kept } = db.transaction(() => ({
+    deleted: db.prepare(`DELETE FROM request_logs WHERE NOT (${SPEND_ROW})`).run(since).changes,
+    kept: db.prepare('SELECT COUNT(*) AS count FROM request_logs').get().count,
+  }))();
+  insertAuditLog({ action: 'cleared', resource: 'logs', resource_id: '*', details: JSON.stringify({ deleted, kept }) });
+  res.json({ deleted, kept });
 });
 
 module.exports = router;

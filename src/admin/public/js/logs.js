@@ -278,7 +278,7 @@ function logsPage() {
     },
 
     async clearLogs() {
-      if (!confirm('Delete all request logs? This cannot be undone.')) return;
+      if (!confirm('Delete the request logs? This month\'s billed requests stay, because they count toward each key\'s spend limit. This cannot be undone.')) return;
       this.deleteError = null;
       try {
         await apiWrite(`${API_BASE}/logs`, { method: 'DELETE' });
