@@ -31,7 +31,7 @@ app.disable('x-powered-by');
 // Off by default: with no proxy in front, an X-Forwarded-For header is whatever the caller wrote,
 // and the admin login lockout counts per IP. Set it only when something really does sit in front.
 const trustProxy = config.get('SHELLM_TRUST_PROXY');
-if (trustProxy) {
+if (trustProxy && trustProxy.toLowerCase() !== 'false') {
   app.set('trust proxy', /^\d+$/.test(trustProxy) ? parseInt(trustProxy, 10) : trustProxy);
 }
 
