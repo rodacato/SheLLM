@@ -97,7 +97,7 @@ is: a module-level `const` stays `restart`, a read inside a function stays `live
 npm test
 
 # Specific test file
-node --test test/providers/claude.test.js
+node --experimental-test-module-mocks --test test/providers/claude.test.js
 ```
 
 ### Test Guidelines
@@ -151,8 +151,9 @@ release or after an SDK bump.
 ## Testing Before Deployment
 
 `npm run smoke` runs the end-to-end check against a server you already started — the closest thing
-to "does this actually work" short of deploying. `shellm help` lists the CLI; daemon mode is
-`shellm start -d`, then `shellm status`, `shellm logs -n 20`, `shellm stop`. `npm unlink -g shellm`
+to "does this actually work" short of deploying. `shellm help` lists the CLI; locally run
+`shellm start` in the foreground (Ctrl-C to stop) and `shellm status` from another shell, or on a
+VPS use `sudo systemctl status shellm` and `journalctl -u shellm -n 20`. `npm unlink -g shellm`
 undoes the link.
 
 **`scripts/setup/vps.sh` cannot be rehearsed in a container.** It is `set -euo pipefail` and calls

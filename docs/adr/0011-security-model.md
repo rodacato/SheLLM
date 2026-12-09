@@ -29,21 +29,21 @@ Every protection below ships today. A row without an enforcing file is not part 
 
 | Protection | Enforced by | Where |
 |---|---|---|
-| The claude CLI's own tools are off (ADR-0002) | `--tools ''`, `--permission-mode dontAsk` | `src/providers/claude.js:34-40` |
-| Slash commands, MCP servers from `~/.claude.json` and hooks never run | `--disable-slash-commands`, `--strict-mcp-config`, `--settings '{"disableAllHooks":true}'` | `src/providers/claude.js:34-40` |
-| Codex cannot write | `exec -s read-only --ephemeral` | `src/providers/codex.js:88` |
+| The claude CLI's own tools are off (ADR-0002) | `--tools ''`, `--permission-mode dontAsk` | `src/providers/claude.js:36-42` |
+| Slash commands, MCP servers from `~/.claude.json` and hooks never run | `--disable-slash-commands`, `--strict-mcp-config`, `--settings '{"disableAllHooks":true}'` | `src/providers/claude.js:36-42` |
+| Codex cannot write and cross-request memories are off | `exec -s read-only --ephemeral -c features.memories=false` | `src/providers/codex.js:89` |
 | Never two codex processes at once (they corrupt the OAuth refresh, openai/codex#17340) | a mutex around `chat`, `chatStream` and the health probe | `src/providers/codex.js:15-26` |
-| A request starts in its own directory, outside the checkout, holding only that request's files, removed when the CLI exits | `mkdtemp` per request as `cwd`, request files at mode `0600`, `rm` on `close` | `src/providers/base.js:37-64` |
-| Nothing the caller wrote reaches argv | the prompt goes to stdin, the system prompt and schema to files in that directory; `spawn` with an argument array, no shell | `src/providers/base.js:52-70`, `src/providers/claude.js:81-117`, `src/providers/codex.js:93-98` |
-| SheLLM's own secrets never reach the CLI | an allowlisted environment: `PATH`, `HOME`, `TMPDIR`, `NO_COLOR`, `NODE_EXTRA_CA_CERTS`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and for claude only `CLAUDE_CODE_OAUTH_TOKEN`. Everything else — `SHELLM_ADMIN_PASSWORD`, `SHELLM_HMAC_SECRET`, `SHELLM_AUTH_TOKENS`, provider API keys — is absent | `src/providers/base.js:17-32`, `src/providers/claude.js:219-225`, `src/providers/codex.js:6-9` |
-| The admin password is not even in the service's own environment after boot | read once, then `delete process.env.SHELLM_ADMIN_PASSWORD` | `src/middleware/admin-auth.js:70-76` |
-| A runaway CLI and its children die | timeout, `SIGTERM` then `SIGKILL` to the whole process group (`detached: true`) | `src/providers/base.js:58`, `src/providers/base.js:89-126` |
+| A request starts in its own directory, outside the checkout, holding only that request's files, removed when the CLI exits | `mkdtemp` per request as `cwd`, request files at mode `0600`, `rm` on `close` | `src/providers/base.js:37-70` |
+| Caller prompts and system prompts never reach argv, and no shell interprets arguments | the prompt goes to stdin and the system prompt to a `0600` file in that directory (Codex also puts JSON Schema in a file; Claude takes `--json-schema` inline, and both pass `claude-*`/`codex-*` model names via `--model`/`-m`); all arguments pass as an array to `spawn`, no shell | `src/providers/base.js:52-77`, `src/providers/claude.js:73-83`, `src/providers/claude.js:116-124`, `src/providers/codex.js:87-108` |
+| SheLLM's own secrets never reach the CLI (and Claude cannot self-update mid-request) | an allowlisted environment: `PATH`, `HOME`, `TMPDIR`, `NO_COLOR`, `NODE_EXTRA_CA_CERTS`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and for claude only `CLAUDE_CODE_OAUTH_TOKEN` and `DISABLE_AUTOUPDATER=1`. Everything else — `SHELLM_ADMIN_PASSWORD`, `SHELLM_HMAC_SECRET`, `SHELLM_AUTH_TOKENS`, provider API keys — is absent | `src/providers/base.js:17-33`, `src/providers/claude.js:227-235`, `src/providers/codex.js:6-9` |
+| The admin password is not even in the service's own environment after boot | read once, then `delete process.env.SHELLM_ADMIN_PASSWORD` | `src/middleware/admin-auth.js:70-78` |
+| A runaway CLI and its children die | timeout, `SIGTERM` then `SIGKILL` to the whole process group (`detached: true`) | `src/providers/base.js:60`, `src/providers/base.js:95-139` |
 | The service runs unprivileged and cannot gain privileges | `User=shellmer`, `NoNewPrivileges=yes` | `shellm.service:7`, `shellm.service:28` |
 | The service and every CLI it spawns cannot write the system or the code they run | `ProtectSystem=strict`, `ReadOnlyPaths=/home/shellmer/shellm` | `shellm.service:19`, `shellm.service:26` |
 | `/tmp` is private to the service | `PrivateTmp=yes` | `shellm.service:27` |
-| An admin session cannot be forged from the password alone | cookie signed with HMAC-SHA256 under a key derived from the key-hashing secret, `HttpOnly`, `SameSite=Lax`, `Secure` behind TLS, scoped to `/admin`, 7 days | `src/middleware/admin-session.js:13-26`, `src/middleware/admin-session.js:74-84` |
-| A cross-site form cannot use that session | a cookie-authenticated write is refused unless `Sec-Fetch-Site` is `same-origin` | `src/middleware/admin-session.js:92-96`, `src/middleware/admin-auth.js:130-133` |
-| A stolen database does not yield client keys | keys stored as HMAC-SHA256 under a server-side secret | `src/db/clients.js:14-40` |
+| An admin session cannot be forged from the password alone | cookie signed with HMAC-SHA256 under a key derived from the key-hashing secret, `HttpOnly`, `SameSite=Lax`, `Secure` behind TLS, scoped to `/admin`, 7 days | `src/middleware/admin-session.js:14-26`, `src/middleware/admin-session.js:79-89` |
+| A cross-site form cannot use that session | a cookie-authenticated write is refused unless `Sec-Fetch-Site` is `same-origin` | `src/middleware/admin-session.js:97-101`, `src/middleware/admin-auth.js:131-134` |
+| A stolen database does not yield client keys | keys stored as HMAC-SHA256 under a server-side secret | `src/db/clients.js:15-42` |
 
 The floor is proven on what the CLI receives, not on the flag list.
 `test/providers/cli-env-secrets.test.js` puts a fake `claude` and `codex` on `PATH`, serves a

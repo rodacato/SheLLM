@@ -135,7 +135,7 @@ module.exports = {
   // Names that route here. GET /v1/models lists these plus what the CLI's catalog reports, and
   // any id starting with "provider-name-" also routes here.
   models: ['provider-name'],
-  // Merged over base.js's minimal environment (PATH, HOME, TMPDIR, NO_COLOR).
+  // Merged over base.js's minimal environment (PATH, HOME, TMPDIR, NO_COLOR, NODE_EXTRA_CA_CERTS).
   env: { /* only what this CLI needs */ },
   // parts: null, or the prompt as text and image parts in order. effort: low|medium|high.
   // longContext: the caller sent the context-1m beta. max_tokens, temperature and top_p are
@@ -166,13 +166,15 @@ subscription (see the README's fair-use section). Then:
 
 1. Write `src/providers/<name>.js` to the contract above, spawning through `execute()` from
    `src/providers/base.js`.
-2. Register it in `src/routing/engines.js`.
+2. Register it in `src/routing/engines.js`, and add it to `warmModelCatalog` in `src/server.js` if it
+   provides a live catalog.
 3. Add a migration in `src/db/migrations/` that inserts its row into `providers`. Health checks,
    fallback order and the enable switch read that table, not the registry.
 4. Pin its CLI in `config/cli-versions/package.json`, and teach the installers about it:
    `scripts/setup/vps.sh`, `src/cli/update.js` and the pin check in `src/cli/doctor.js` each name
    their CLIs explicitly.
-5. Put limits the CLI does not report in `config/model-limits.yaml` (ADR-0009).
+5. Put limits the CLI does not report in `config/model-limits.yaml` (ADR-0009), and API list prices
+   in `config/model-prices.yaml` if the CLI does not report cost (ADR-0012).
 6. Tests in `test/providers/`, and add it to `test/cli/contract.cli.js` and
    `test/e2e/providers.e2e.js`, so an upstream flag or output change is caught.
 7. Record the tested version in `VERSIONS.md`.

@@ -220,7 +220,7 @@ something is wrong. You can also set it yourself to correlate with your own logs
 | 400 | `unsupported_parameter` | the request declares `tools` or forces a tool call; function calling is not supported yet | send it without `tools` |
 | 400 | `context_length_exceeded` | the prompt is past the model's context window; the message carries the CLI's count | send less, or split the work |
 | 401 | `auth_required` | missing, unknown or deactivated key | check the key |
-| 404 | `model_not_found` | the CLI does not know that `claude-*` model | use one from `GET /v1/models` |
+| 404 | `model_not_found` | the CLI does not know that `claude-*` or `codex-*` model | use one from `GET /v1/models` |
 | 403 | `origin_not_allowed` | the key is scoped to other browser origins (§10) | call from an allowed page, or widen the key's list |
 | 404 | `not_found` | no such route, e.g. `/v1/embeddings` | check the path |
 | 413 | `invalid_request` | body over 256 kB, or over `SHELLM_MAX_CHAT_BODY_BYTES` on `/v1/chat/completions` | send less; resize images before sending |

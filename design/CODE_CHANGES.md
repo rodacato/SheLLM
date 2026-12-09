@@ -7,5 +7,5 @@
 **Rule: consolidation decisions cite MEASURED usage, not impressions.** Lead every section
 with the grep counts that justified the call.
 
-No consolidation has been decided yet. The first candidate is D1 in
-[DECISIONS.md](DECISIONS.md).
+No consolidation is currently pending in code. Token consolidation (D1 and D19) has landed; open
+design decisions that may lead to future code work are tracked in [DECISIONS.md](DECISIONS.md).
