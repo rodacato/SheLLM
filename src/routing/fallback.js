@@ -64,7 +64,7 @@ async function routeWithFallback({ model, prompt, parts, system, max_tokens, tem
       return {
         content: result.content,
         provider: candidate.name,
-        model,
+        model: candidateModel,
         duration_ms: Date.now() - startTime,
         queued_ms: result.queued_ms,
         queue_position: result.queue_position,
@@ -76,11 +76,13 @@ async function routeWithFallback({ model, prompt, parts, system, max_tokens, tem
         ...(isFallback && { original_provider: primary.name }),
       };
     } catch (err) {
-      if (!isClientError(err)) recordFailure(candidate.name, err);
-      errors.push({ provider: candidate.name, error: err.message });
-      logger.warn({ event: 'fallback_attempt', provider: candidate.name, error: err.message, request_id });
+      // An answer past the output cap would be just as long on the next provider.
+      const notTheProvider = isClientError(err) || err.truncated;
+      if (!notTheProvider) recordFailure(candidate.name, err);
+      errors.push({ provider: candidate.name, error: err.message || err.stderr });
+      logger.warn({ event: 'fallback_attempt', provider: candidate.name, error: err.message || err.stderr, request_id });
 
-      if (isClientError(err)) {
+      if (notTheProvider) {
         throw err;
       }
     } finally {

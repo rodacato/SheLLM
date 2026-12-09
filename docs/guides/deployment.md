@@ -174,7 +174,7 @@ is serving, and exits non-zero** — so a bad release leaves you where you were.
 which of those happened; the dashboard shows the same line.
 
 The check reads the admin credentials from the config file, as the service user. On a host with no
-`SHELLM_ADMIN_PASSWORD`, or one the service refuses with 401, it can only see that the port
+`SHELLM_ADMIN_PASSWORD`, or one the service refuses (401, or 429 during the login lockout), it can only see that the port
 answers, and says `not verified` rather than claiming more. A health check that answers 500 or
 times out counts as unhealthy, and is retried and rolled back like a wrong build.
 

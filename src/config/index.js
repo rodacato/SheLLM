@@ -93,9 +93,9 @@ function get(name) {
 // config file both carry reads as `environment`, because dotenv leaves an existing value alone —
 // so the file's copy is not what is in effect.
 function sourceOf(name) {
-  entryOf(name);
+  const entry = entryOf(name);
   const raw = rawValue(name);
-  if (raw === null) return 'default';
+  if (raw === null || coerce(raw, entry) === null) return 'default';
   const file = fromFile()[name];
   if (file !== undefined && file === process.env[name]) return 'config file';
   return 'environment';

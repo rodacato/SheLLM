@@ -195,7 +195,7 @@ describe('admin /admin/keys', () => {
       .send({ expires_at });
 
     it('is accepted on create only as an ISO 8601 instant in the future', async () => {
-      for (const refused of ['December 9, 2099', '2020-01-01T00:00:00Z']) {
+      for (const refused of ['December 9, 2099', '2020-01-01T00:00:00Z', '2099-01-01T00:00:00+0530', '2099-01-01junk']) {
         assert.strictEqual((await create(refused)).status, 400, refused);
       }
       const zoneless = new Date(Date.now() + 3600000).toISOString().slice(0, 19);

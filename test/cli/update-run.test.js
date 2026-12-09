@@ -249,6 +249,14 @@ describe('shellm update, judged by what the service runs', () => {
     assert.match(outcome.summary, /not verified: .*401/);
   });
 
+  it('warns without rolling back when /admin/health answers the login lockout', () => {
+    buildReleases({ README: 'two' });
+    const { host } = fakeHost({ adminHealth: () => ({ httpStatus: 429, error: '/admin/health answered 429' }) });
+    const outcome = run({ host });
+    assert.equal(outcome.code, 0);
+    assert.match(outcome.summary, /not verified: .*429/);
+  });
+
   describe('the CLI pins', () => {
     const pins = (claude, codex) => ({
       'config/cli-versions/package.json': JSON.stringify({ dependencies: { '@anthropic-ai/claude-code': claude, '@openai/codex': codex } }),
