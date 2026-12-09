@@ -1,36 +1,90 @@
 'use strict';
 
 const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { buildSafeEnv, execute } = require('./base');
 
 const LIST_TIMEOUT_MS = 25_000;
+const MAX_OUTPUT = 1024 * 1024; // 1MB cap on stdout
+
+function killGroup(child, signal) {
+  if (child.pid) {
+    try {
+      process.kill(-child.pid, signal);
+      return;
+    } catch { /* fall back to direct child kill */ }
+  }
+  try { child.kill(signal); } catch { /* already exited */ }
+}
 
 // The app server speaks newline-delimited JSON-RPC over stdio and answers nothing until it has
 // been initialized, so a caller cannot simply pipe one request in and read one line out.
 function appServerCall(method, { env, timeout = LIST_TIMEOUT_MS } = {}) {
   return new Promise((resolve) => {
-    let child;
+    let workdir;
     try {
-      child = spawn('codex', ['app-server'], { stdio: ['pipe', 'pipe', 'ignore'], env: buildSafeEnv(env) });
+      workdir = fs.mkdtempSync(path.join(os.tmpdir(), 'shellm-'));
     } catch {
       return resolve(null);
     }
 
+    let workdirCleaned = false;
+    const cleanupWorkdir = () => {
+      if (workdirCleaned) return;
+      workdirCleaned = true;
+      fs.rm(workdir, { recursive: true, force: true }, () => {});
+    };
+
+    let child;
+    try {
+      child = spawn('codex', ['app-server'], {
+        stdio: ['pipe', 'pipe', 'ignore'],
+        cwd: workdir,
+        env: buildSafeEnv(env),
+        detached: true,
+      });
+    } catch {
+      workdirCleaned = true;
+      fs.rmSync(workdir, { recursive: true, force: true });
+      return resolve(null);
+    }
+
+    child.stdout.setEncoding('utf8');
+
     let buffer = '';
+    let totalBytes = 0;
     let settled = false;
+    let sendTimer = null;
+
     const finish = (value) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      child.kill('SIGKILL');
+      clearTimeout(sendTimer);
+      killGroup(child, 'SIGKILL');
       resolve(value);
     };
-    const timer = setTimeout(() => finish(null), timeout);
 
-    child.on('error', () => finish(null));
-    child.on('close', () => finish(null));
+    const timer = setTimeout(() => finish(null), timeout);
+    timer.unref();
+
+    child.on('error', () => {
+      if (!child.pid) cleanupWorkdir();
+      finish(null);
+    });
+    child.on('close', () => {
+      cleanupWorkdir();
+      finish(null);
+    });
     child.stdin.on('error', () => finish(null));
     child.stdout.on('data', (chunk) => {
+      totalBytes += Buffer.byteLength(chunk, 'utf8');
+      if (totalBytes > MAX_OUTPUT) {
+        finish(null);
+        return;
+      }
       buffer += chunk;
       const lines = buffer.split('\n');
       buffer = lines.pop();
@@ -41,11 +95,17 @@ function appServerCall(method, { env, timeout = LIST_TIMEOUT_MS } = {}) {
       }
     });
 
-    const send = (id, name, params = {}) =>
-      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method: name, params })}\n`);
+    const send = (id, name, params = {}) => {
+      try {
+        child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method: name, params })}\n`);
+      } catch {
+        finish(null);
+      }
+    };
 
     send(0, 'initialize', { clientInfo: { name: 'shellm', title: 'SheLLM', version: '1' } });
-    setTimeout(() => { if (!settled) send(1, method); }, 1500);
+    sendTimer = setTimeout(() => { if (!settled) send(1, method); }, 1500);
+    sendTimer.unref();
   });
 }
 

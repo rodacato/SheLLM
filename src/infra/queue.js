@@ -34,7 +34,7 @@ class RequestQueue {
   // 0 when a slot is free; otherwise where a request arriving now would land in line. Read it
   // immediately before enqueue: nothing else runs in between, so the two agree.
   get nextPosition() {
-    return this.active >= getMaxConcurrent() ? this.pending.length + 1 : 0;
+    return this.active >= getMaxConcurrent() || this.pending.length > 0 ? this.pending.length + 1 : 0;
   }
 
   async enqueue(fn, job = {}, { onQueued } = {}) {
@@ -45,22 +45,26 @@ class RequestQueue {
     }
 
     const arrivedAt = this.now();
+    let id;
     if (position > 0) {
       if (onQueued) onQueued(position);
-      await new Promise((resolve) => this.pending.push({ resolve, job, arrivedAt }));
+      id = await new Promise((resolve) => this.pending.push({ resolve, job, arrivedAt }));
+    } else {
+      id = this.nextId++;
+      this.running.set(id, { startedAt: this.now(), job });
     }
     const queued_ms = this.now() - arrivedAt;
 
-    const id = this.nextId++;
-    this.running.set(id, { startedAt: this.now(), job });
     logger.debug({ event: 'queue_dequeue', active: this.active, pending: this.pending.length });
     try {
       return await fn({ queued_ms, position });
     } finally {
       this.running.delete(id);
-      if (this.pending.length > 0) {
+      while (this.pending.length > 0 && this.active < getMaxConcurrent()) {
         const next = this.pending.shift();
-        next.resolve();
+        const nextId = this.nextId++;
+        this.running.set(nextId, { startedAt: this.now(), job: next.job });
+        next.resolve(nextId);
       }
     }
   }

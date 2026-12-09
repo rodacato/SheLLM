@@ -48,4 +48,26 @@ describe('shellm status', () => {
     assert.strictEqual(result.status, 1);
     assert.match(result.stdout, /not responding/);
   });
+
+  it('uses https:// in baseUrl only when both TLS cert and key are configured', () => {
+    const { baseUrl } = require('../../src/cli/status');
+    const prevCert = process.env.SHELLM_TLS_CERT;
+    const prevKey = process.env.SHELLM_TLS_KEY;
+    try {
+      delete process.env.SHELLM_TLS_CERT;
+      delete process.env.SHELLM_TLS_KEY;
+      assert.match(baseUrl(), /^http:\/\//);
+
+      process.env.SHELLM_TLS_CERT = '/tmp/cert.pem';
+      assert.match(baseUrl(), /^http:\/\//, 'cert without key stays http');
+
+      process.env.SHELLM_TLS_KEY = '/tmp/key.pem';
+      assert.match(baseUrl(), /^https:\/\//, 'both cert and key switches to https');
+    } finally {
+      if (prevCert === undefined) delete process.env.SHELLM_TLS_CERT;
+      else process.env.SHELLM_TLS_CERT = prevCert;
+      if (prevKey === undefined) delete process.env.SHELLM_TLS_KEY;
+      else process.env.SHELLM_TLS_KEY = prevKey;
+    }
+  });
 });

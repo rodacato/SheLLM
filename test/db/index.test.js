@@ -33,6 +33,16 @@ describe('db layer', () => {
     assert.ok(getDb() !== null);
   });
 
+  it('sets busy_timeout = 5000 on initDb', () => {
+    assert.strictEqual(getDb().pragma('busy_timeout', { simple: true }), 5000);
+  });
+
+  it('does not export removed createProvider or deleteProvider helpers', () => {
+    const dbExports = require('../../src/db');
+    assert.strictEqual(dbExports.createProvider, undefined);
+    assert.strictEqual(dbExports.deleteProvider, undefined);
+  });
+
   describe('generateKey', () => {
     it('returns shellm- prefix + 32 hex chars', () => {
       const key = generateKey();

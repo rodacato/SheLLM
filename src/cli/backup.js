@@ -70,6 +70,7 @@ function verify(file) {
 
   const Database = require('better-sqlite3');
   const copy = new Database(file, { fileMustExist: true });
+  copy.pragma('busy_timeout = 5000');
   try {
     const [{ integrity_check: result }] = copy.pragma('integrity_check');
     if (result !== 'ok') throw new Error(`the snapshot failed its integrity check: ${result}`);
@@ -96,6 +97,7 @@ async function snapshot({ dir }) {
   try {
     const Database = require('better-sqlite3');
     const db = new Database(DB_FILE, { fileMustExist: true });
+    db.pragma('busy_timeout = 5000');
     try {
       await db.backup(path.join(partial, DB_NAME));
     } finally {
