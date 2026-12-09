@@ -57,6 +57,10 @@ function timeout(provider) {
   return appError(504, 'timeout', `${provider}: process killed after timeout`);
 }
 
+function internalError(message) {
+  return appError(500, 'internal_error', message || 'Internal server error');
+}
+
 function isClientError(err) {
   return err.status >= 400 && err.status < 500;
 }
@@ -192,6 +196,7 @@ module.exports = {
   cliFailed,
   providerUnavailable,
   timeout,
+  internalError,
   fromCatchable,
   recordErrorCode,
   isClientError,

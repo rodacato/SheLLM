@@ -110,6 +110,10 @@ function isEmptyContent(content) {
 const MESSAGE_ROLES = ['user', 'assistant', 'system'];
 
 function validate(body) {
+  if (!isPlainObject(body)) {
+    return invalidRequest('Request body must be a JSON object');
+  }
+
   const { model, messages, max_tokens } = body;
 
   if (!model) {

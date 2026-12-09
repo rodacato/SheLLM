@@ -30,6 +30,31 @@ describe('request-id', () => {
     requestId(req2, mockRes(), mock.fn());
     assert.match(req2.requestId, /^[0-9a-f]{8}-[0-9a-f]{4}-/);
   });
+
+  it('ignores unsafe or overlong x-request-id headers and body.request_id values', () => {
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-/;
+
+    for (const bad of ['bad\r\nid', 'bad\x00id', 'has space', 'café', 'a'.repeat(129), '', ['dup']]) {
+      const req = { headers: { 'x-request-id': bad }, body: {} };
+      const res = mockRes();
+      requestId(req, res, mock.fn());
+      assert.match(req.requestId, uuidPattern, `rejected header: ${JSON.stringify(bad)}`);
+      assert.strictEqual(res.headers['x-request-id'], req.requestId);
+    }
+
+    for (const bad of ['bad\nid', 'has space', 'café', 'a'.repeat(129), '', 12345, { nested: true }]) {
+      const req = { headers: {}, body: { request_id: bad } };
+      const res = mockRes();
+      requestId(req, res, mock.fn());
+      assert.match(req.requestId, uuidPattern, `rejected body.request_id: ${JSON.stringify(bad)}`);
+      assert.strictEqual(res.headers['x-request-id'], req.requestId);
+    }
+
+    const maxValid = 'a'.repeat(128);
+    const okReq = { headers: { 'x-request-id': maxValid }, body: {} };
+    requestId(okReq, mockRes(), mock.fn());
+    assert.strictEqual(okReq.requestId, maxValid);
+  });
 });
 
 // /v1/chat/completions parses its body after auth, so the id has to be picked up again there.
@@ -60,5 +85,15 @@ describe('request_id in the body, through the app', () => {
     const res = await request(app).post('/v1/chat/completions').set('Authorization', `Bearer ${key}`)
       .set('x-request-id', 'from-header').send({ request_id: 'mine-1' });
     assert.strictEqual(res.headers['x-request-id'], 'from-header');
+  });
+
+  it('falls back to a fresh UUID instead of 500 when body.request_id contains invalid header characters', async () => {
+    for (const unsafe of ['bad\r\nid', 'café-id', 'has spaces', 'x'.repeat(129), 42]) {
+      const res = await request(app).post('/v1/messages').set('Authorization', `Bearer ${key}`)
+        .send({ request_id: unsafe });
+      assert.strictEqual(res.status, 400);
+      assert.match(res.headers['x-request-id'], /^[0-9a-f]{8}-[0-9a-f]{4}-/);
+      assert.strictEqual(res.headers['request-id'], res.headers['x-request-id']);
+    }
   });
 });

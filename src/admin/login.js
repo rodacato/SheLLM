@@ -3,7 +3,7 @@
 const { Router, urlencoded } = require('express');
 const { sendError, rateLimited } = require('../errors');
 const { checkCredentials, adminEnabled, isRateLimited, recordFailedAttempt } = require('../middleware/admin-auth');
-const { setSession, clearSession, verify, readCookie } = require('../middleware/admin-session');
+const { setSession, clearSession, verify, readCookie, isCrossSiteWrite, wantsHtml } = require('../middleware/admin-session');
 const logger = require('../lib/logger');
 
 const router = Router();
@@ -109,10 +109,6 @@ function sendPage(res, status, error, next, username = '') {
   res.status(status).type('html').send(PAGE(error, escapeHtml(next), escapeHtml(username)));
 }
 
-function wantsHtml(req) {
-  return (req.headers.accept || '').includes('text/html');
-}
-
 router.get('/login', (req, res) => {
   if (!adminEnabled()) {
     return sendError(res, { status: 501, code: 'admin_disabled', message: 'SHELLM_ADMIN_PASSWORD not configured' }, req.requestId);
@@ -151,6 +147,10 @@ router.post('/login', urlencoded({ extended: false, limit: '4kb' }), (req, res) 
 });
 
 router.post('/logout', (req, res) => {
+  if (isCrossSiteWrite(req)) {
+    logger.warn({ event: 'admin_auth_failure', ip: req.ip || req.socket?.remoteAddress || 'unknown', username: null, reason: 'cross_site' });
+    return sendError(res, { status: 403, code: 'forbidden', message: 'Cross-site request refused' }, req.requestId);
+  }
   clearSession(req, res);
   logger.info({ event: 'admin_logout', ip: req.ip || 'unknown' });
   if (wantsHtml(req)) return res.redirect(302, '/admin/login');

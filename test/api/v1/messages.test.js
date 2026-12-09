@@ -161,6 +161,66 @@ describe('/v1/messages', () => {
 
   // --- Validation errors ---
 
+  it('rejects empty body and non-object JSON with 400 instead of 500', async () => {
+    const noContentType = await request(app)
+      .post('/v1/messages')
+      .set('Authorization', `Bearer ${testKey}`);
+    assert.strictEqual(noContentType.status, 400);
+    assert.strictEqual(noContentType.body.type, 'error');
+    assert.strictEqual(noContentType.body.error.type, 'invalid_request_error');
+
+    const emptyJson = await request(app)
+      .post('/v1/messages')
+      .set('Authorization', `Bearer ${testKey}`)
+      .set('Content-Type', 'application/json')
+      .send('');
+    assert.strictEqual(emptyJson.status, 400);
+    assert.strictEqual(emptyJson.body.type, 'error');
+    assert.strictEqual(emptyJson.body.error.type, 'invalid_request_error');
+
+    const arrayBody = await request(app)
+      .post('/v1/messages')
+      .set('Authorization', `Bearer ${testKey}`)
+      .set('Content-Type', 'application/json')
+      .send('[]');
+    assert.strictEqual(arrayBody.status, 400);
+    assert.strictEqual(arrayBody.body.type, 'error');
+    assert.strictEqual(arrayBody.body.error.type, 'invalid_request_error');
+
+    const chunkedPost = (headers, chunk) => new Promise((resolve, reject) => {
+      const http = require('node:http');
+      const server = http.createServer(app);
+      server.listen(0, '127.0.0.1', () => {
+        const { port } = server.address();
+        const req = http.request({
+          hostname: '127.0.0.1',
+          port,
+          path: '/v1/messages',
+          method: 'POST',
+          headers: { Authorization: `Bearer ${testKey}`, 'Transfer-Encoding': 'chunked', ...headers },
+        }, (res) => {
+          let raw = '';
+          res.on('data', (d) => { raw += d; });
+          res.on('end', () => server.close(() => resolve({ status: res.statusCode, body: JSON.parse(raw) })));
+        });
+        req.on('error', (err) => server.close(() => reject(err)));
+        if (chunk) req.write(chunk);
+        req.end();
+      });
+    });
+
+    const chunkedNoJson = await chunkedPost({ 'Content-Type': 'text/plain' }, 'hello');
+    assert.strictEqual(chunkedNoJson.status, 400);
+    assert.strictEqual(chunkedNoJson.body.type, 'error');
+    assert.strictEqual(chunkedNoJson.body.error.type, 'invalid_request_error');
+    assert.match(chunkedNoJson.body.error.message, /Content-Type/);
+
+    const chunkedEmptyJson = await chunkedPost({ 'Content-Type': 'application/json' }, '');
+    assert.strictEqual(chunkedEmptyJson.status, 400);
+    assert.strictEqual(chunkedEmptyJson.body.type, 'error');
+    assert.strictEqual(chunkedEmptyJson.body.error.type, 'invalid_request_error');
+  });
+
   it('rejects missing model', async () => {
     const res = await request(app)
       .post('/v1/messages')

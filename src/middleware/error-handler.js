@@ -1,4 +1,4 @@
-const { sendApiError, invalidRequest, payloadTooLarge } = require('../errors');
+const { sendApiError, invalidRequest, payloadTooLarge, internalError } = require('../errors');
 const { requestId } = require('./request-id');
 const logger = require('../lib/logger');
 
@@ -17,7 +17,7 @@ function errorHandler(err, req, res, next) {
   }
 
   logger.error({ event: 'unhandled_error', err, path: req.path, request_id: req.requestId });
-  return sendApiError(req, res, { status: 500, code: 'internal_error', message: 'Internal server error' }, req.requestId);
+  return sendApiError(req, res, internalError(), req.requestId);
 }
 
 module.exports = { errorHandler };

@@ -212,4 +212,46 @@ describe('admin login', () => {
     assert.strictEqual(res.status, 302);
     assert.match(cookieFrom(res), /shellm_admin=;/);
   });
+
+  it('sets admin security headers on /admin/login and /admin/logout', async () => {
+    const assertHeaders = (res, label) => {
+      assert.strictEqual(res.headers['x-frame-options'], 'DENY', `${label}: X-Frame-Options`);
+      assert.strictEqual(res.headers['x-content-type-options'], 'nosniff', `${label}: X-Content-Type-Options`);
+      assert.strictEqual(res.headers['referrer-policy'], 'no-referrer', `${label}: Referrer-Policy`);
+      assert.strictEqual(res.headers['cache-control'], 'no-store', `${label}: Cache-Control`);
+      assert.match(res.headers['content-security-policy'] || '', /frame-ancestors 'none'/, `${label}: CSP frame-ancestors`);
+    };
+
+    const getLogin = await request(app).get('/admin/login');
+    assert.strictEqual(getLogin.status, 200);
+    assertHeaders(getLogin, 'GET /admin/login');
+
+    const postLogin = await request(app).post('/admin/login').type('form')
+      .send({ username: 'admin', password: 'wrong-password' });
+    assert.strictEqual(postLogin.status, 401);
+    assertHeaders(postLogin, 'POST /admin/login');
+
+    const postLogout = await request(app).post('/admin/logout').set('Sec-Fetch-Site', 'same-origin');
+    assert.strictEqual(postLogout.status, 200);
+    assertHeaders(postLogout, 'POST /admin/logout');
+  });
+
+  it('refuses a cross-site logout without clearing the session cookie', async () => {
+    const { cookie } = await login();
+
+    const crossSite = await request(app).post('/admin/logout')
+      .set('Cookie', cookie).set('Sec-Fetch-Site', 'cross-site');
+    assert.strictEqual(crossSite.status, 403);
+    assert.strictEqual(crossSite.body.error, 'forbidden');
+    assert.strictEqual(cookieFrom(crossSite), undefined, 'cross-site logout must not clear the session');
+
+    const stillLoggedIn = await request(app).get('/admin/keys').set('Cookie', cookie);
+    assert.strictEqual(stillLoggedIn.status, 200);
+
+    const sameOrigin = await request(app).post('/admin/logout')
+      .set('Cookie', cookie).set('Sec-Fetch-Site', 'same-origin');
+    assert.strictEqual(sameOrigin.status, 200);
+    assert.deepStrictEqual(sameOrigin.body, { logged_out: true });
+    assert.match(cookieFrom(sameOrigin), /shellm_admin=;/);
+  });
 });
