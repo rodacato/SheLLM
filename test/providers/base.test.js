@@ -44,15 +44,12 @@ describe('base execute', () => {
     );
   });
 
-  it('caps stdout at 1MB without crashing', async () => {
-    // Generate ~1.5MB of output
-    const result = await execute('node', [
-      '-e',
-      'process.stdout.write("x".repeat(1.5 * 1024 * 1024))',
-    ], { timeout: 10000 });
-    // Output should be capped around 1MB
-    assert.ok(result.stdout.length <= 1.5 * 1024 * 1024);
-    assert.ok(result.stdout.length > 0);
+  // Past the cap the answer is cut mid-way, and a cut JSON answer used to reach the caller as content.
+  it('fails rather than return stdout cut at the 1MB cap', async () => {
+    await assert.rejects(
+      () => execute('node', ['-e', 'process.stdout.write("x".repeat(1.5 * 1024 * 1024))'], { timeout: 10000 }),
+      (err) => err.truncated === true && /1 MB/.test(err.stderr) && err.stdout.length <= 1.5 * 1024 * 1024,
+    );
   });
 
   it('passes environment variables to subprocess', async () => {

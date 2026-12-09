@@ -129,7 +129,9 @@ function execute(command, args, { timeout = getTimeoutMs(), env, files, input } 
       settled = true;
       clearTimeout(timer);
       const duration_ms = Date.now() - startTime;
-      if (code === 0) {
+      if (code === 0 && _stdoutTruncated) {
+        reject({ code, stdout, stderr: `the CLI's output passed the ${MAX_OUTPUT / 1024 / 1024} MB cap and was cut, so it is not returned; ask for a shorter answer or stream it`, duration_ms, timeout: false, truncated: true });
+      } else if (code === 0) {
         resolve({ stdout: stdout.trim(), stderr: stderr.trim(), duration_ms });
       } else {
         reject({ code, stdout, stderr: stderr.trim(), duration_ms, timeout: false });
