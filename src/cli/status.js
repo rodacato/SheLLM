@@ -4,7 +4,8 @@ const { CONFIG_FILE } = require('./paths');
 const config = require('../config');
 
 function baseUrl() {
-  return `http://${config.get('HOST')[0]}:${config.get('PORT')}`;
+  const host = config.get('HOST')[0];
+  return `http://${host.includes(':') ? `[${host}]` : host}:${config.get('PORT')}`;
 }
 
 // What the running process says about itself: the build it serves and whether any provider can
@@ -73,4 +74,4 @@ async function run(args = []) {
   console.log(`SheLLM is running on ${url}.`);
 }
 
-module.exports = { run, readServing };
+module.exports = { run, readServing, baseUrl };

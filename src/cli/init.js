@@ -68,7 +68,7 @@ function ensureApiKey() {
 }
 
 function printUsage(_config, rawKey) {
-  const base = `http://${process.env.HOST}:${process.env.PORT}`;
+  const base = require('./status').baseUrl();
   const key = rawKey || '<your SheLLM API key>';
   console.log(`
 Start SheLLM:
