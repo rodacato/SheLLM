@@ -88,6 +88,19 @@ describe('config defaults', () => {
     }
   });
 
+  it('falls back to the default when a value coerces to nothing usable', () => {
+    process.env.HOST = ' ,';
+    assert.deepStrictEqual(config.get('HOST'), ['127.0.0.1'], 'an empty list would bind every interface');
+    for (const bad of ['300s', '1e5', 'abc', '12.5']) {
+      process.env.TIMEOUT_MS = bad;
+      assert.equal(config.get('TIMEOUT_MS'), 300000, `TIMEOUT_MS=${bad}`);
+    }
+    process.env.TIMEOUT_MS = ' 120000 ';
+    assert.equal(config.get('TIMEOUT_MS'), 120000);
+    process.env.MAX_CONCURRENT = '0';
+    assert.equal(config.get('MAX_CONCURRENT'), 0);
+  });
+
   it('keeps the two boolean idioms apart', () => {
     process.env.SHELLM_REQUIRE_AUTH = 'yes';
     assert.equal(config.get('SHELLM_REQUIRE_AUTH'), true, 'opt-out: anything but "false" is on');
