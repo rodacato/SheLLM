@@ -90,6 +90,18 @@ process.exit(2);
     assert.doesNotMatch(result.stdout, /http:\/\/127\.0\.0\.1:6100/);
   });
 
+  it('prints one callable address when HOST is a list or IPv6', async () => {
+    const result = await new Promise((resolve) => {
+      const child = execFile(process.execPath, [CLI, 'init'],
+        { env: { HOME: home, PATH: bin, PORT: '6199', HOST: '::1,10.0.0.5' }, timeout: 30000 },
+        (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
+      child.stdin.end('\n');
+    });
+
+    assert.match(result.stdout, /export ANTHROPIC_BASE_URL=http:\/\/\[::1\]:6199 /);
+    assert.doesNotMatch(result.stdout, /10\.0\.0\.5:6199/);
+  });
+
   it('keeps existing values and keys when run again', async () => {
     await init('fake-oauth-token-for-tests\n');
     const before = fs.readFileSync(configFile, 'utf8');
