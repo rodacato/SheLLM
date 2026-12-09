@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.26.1] - 2026-12-09
+
+### Fixed
+
+- address the pre-PR review of the bugs audit branch
+- **admin:** accept a key's expires_at only in a form auth and the pruner read alike
+- **messages:** refuse a message role the Messages API does not define
+- **providers:** fail when the CLI output passes the 1 MB cap
+- **admin:** read log filters strictly instead of matching nothing or everything
+- **update:** treat a failing /admin/health as unhealthy, not unverified
+- **routing:** run the fallback provider on its own default model
+- **admin:** keep this month's spend when the logs are cleared, and audit it
+- **chat:** accept the developer role and null optional fields as OpenAI does
+- **admin:** refuse a provider priority or capabilities it cannot store
+- **admin:** read an audit limit below 1 as the default
+- **admin:** answer a key PATCH with nothing to change with 400
+- **stats:** group the error breakdown by the model it shows
+- **claude:** return an empty answer as empty instead of the raw JSON
+- **codex:** parse the last streamed event when it has no newline
+- **routing:** resolve only real providers from a model name
+- **app:** read SHELLM_TRUST_PROXY=false as off
+- **cli:** build the service URL from the first HOST, bracketing IPv6
+- **config:** fall back to the default when a value cannot be coerced
+
+### Documentation
+
+- add the maintenance lane and the ADR amendment convention
+
+### Maintenance
+
+- **deps-dev:** bump cross-spawn from 7.0.6 to 7.1.2
+- **deps:** bump @anthropic-ai/claude-code in /config/cli-versions
+- **deps:** bump zizmorcore/zizmor-action from 0.8.1 to 0.9.2
+- **deps:** bump sonarsource/sonarqube-scan-action from 8.4.1 to 8.5.1
+- **deps:** bump @openai/codex in /config/cli-versions
+- **deps:** bump the minor-and-patch group across 1 directory with 6 updates
+- **deps:** bump sonarsource/sonarqube-scan-action from 8.4.0 to 8.4.1
+- **deps:** bump @anthropic-ai/claude-code in /config/cli-versions
+- **deps:** bump minimatch and eslint
+- **deps:** bump ghcr.io/devcontainers/features/node
+- **deps:** bump sonarsource/sonarqube-scan-action from 8.3.0 to 8.4.0
+- **deps:** bump @openai/codex in /config/cli-versions
+- **deps:** bump zizmorcore/zizmor-action from 0.8.0 to 0.8.1
+- **deps-dev:** bump the minor-and-patch group with 4 updates
+- **deps-dev:** bump the minor-and-patch group with 3 updates
+- **security:** ignore the placeholder bearer token in an old README
+- **deps:** bump zizmorcore/zizmor-action from 0.7.1 to 0.8.0
+- **deps-dev:** bump @anthropic-ai/sdk from 0.137.0 to 1.2.0
+
+### CI
+
+- **deps:** group npm minor and patch updates
+
+
 ## [1.26.0] - 2026-10-28
 
 ### Breaking Changes
@@ -1292,7 +1346,8 @@ single REST API — one interface, any provider.
 - **Test suite** — 180+ tests across 28 files using `node:test` + `supertest`,
   runs in under 1 second.
 
-[Unreleased]: https://github.com/rodacato/SheLLM/compare/v1.26.0...HEAD
+[Unreleased]: https://github.com/rodacato/SheLLM/compare/v1.26.1...HEAD
+[1.26.1]: https://github.com/rodacato/SheLLM/compare/v1.26.0...v1.26.1
 [1.26.0]: https://github.com/rodacato/SheLLM/compare/v1.25.0...v1.26.0
 [1.25.0]: https://github.com/rodacato/SheLLM/compare/v1.24.0...v1.25.0
 [1.24.0]: https://github.com/rodacato/SheLLM/compare/v1.23.0...v1.24.0
