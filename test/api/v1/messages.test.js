@@ -219,6 +219,17 @@ describe('/v1/messages', () => {
     assert.match(res.body.error.message, /messages/);
   });
 
+  it('rejects a role the Messages API does not define', async () => {
+    for (const role of ['tool', 'developer', 'bogus']) {
+      const res = await request(app)
+        .post('/v1/messages')
+        .set('Authorization', `Bearer ${testKey}`)
+        .send({ model: 'claude', max_tokens: 16, messages: [{ role, content: 'a' }, { role: 'user', content: 'b' }] });
+      assert.strictEqual(res.status, 400, role);
+      assert.match(res.body.error.message, /role/, role);
+    }
+  });
+
   it('rejects messages without user role', async () => {
     const res = await request(app)
       .post('/v1/messages')

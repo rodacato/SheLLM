@@ -107,6 +107,8 @@ function isEmptyContent(content) {
  * Validate Anthropic Messages request body.
  * Returns null if valid, or an error object if invalid.
  */
+const MESSAGE_ROLES = ['user', 'assistant', 'system'];
+
 function validate(body) {
   const { model, messages, max_tokens } = body;
 
@@ -130,6 +132,10 @@ function validate(body) {
     const msg = messages[i];
     if (!msg || typeof msg.role !== 'string') {
       return invalidRequest(`messages[${i}] must have a string "role" field`);
+    }
+    // The API takes a system message mid-conversation (conformance case B10), and nothing else.
+    if (!MESSAGE_ROLES.includes(msg.role)) {
+      return invalidRequest(`messages[${i}].role must be one of: ${MESSAGE_ROLES.join(', ')}`);
     }
     if (typeof msg.content !== 'string' && !Array.isArray(msg.content)) {
       return invalidRequest(`messages[${i}].content must be a string or array`);
