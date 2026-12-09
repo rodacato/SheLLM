@@ -106,6 +106,14 @@ router.patch('/providers/:name', (req, res) => {
   }
 
   // General update (capabilities, priority, enabled)
+  if (body.priority !== undefined && !Number.isInteger(body.priority)) {
+    return sendError(res, invalidRequest('Field "priority" must be an integer'), req.requestId);
+  }
+  if (body.capabilities !== undefined
+    && (typeof body.capabilities !== 'object' || body.capabilities === null || Array.isArray(body.capabilities))) {
+    return sendError(res, invalidRequest('Field "capabilities" must be an object'), req.requestId);
+  }
+
   const fields = {};
   if (body.enabled !== undefined) fields.enabled = body.enabled ? 1 : 0;
   if (body.capabilities !== undefined) fields.capabilities = body.capabilities;

@@ -110,6 +110,21 @@ describe('admin /admin/providers', () => {
     assert.strictEqual(res.status, 400);
   });
 
+  it('PATCH /admin/providers/:name refuses a priority or capabilities it cannot store', async () => {
+    for (const body of [{ priority: 'zzz' }, { priority: 1.5 }, { capabilities: 'str' }, { capabilities: [1] }]) {
+      const res = await request(app)
+        .patch('/admin/providers/claude')
+        .set('Authorization', `Basic ${adminCreds}`)
+        .send(body);
+      assert.strictEqual(res.status, 400, JSON.stringify(body));
+    }
+
+    const list = await request(app)
+      .get('/admin/providers')
+      .set('Authorization', `Basic ${adminCreds}`);
+    assert.strictEqual(list.status, 200, 'a refused update must leave the providers readable');
+  });
+
   it('GET /admin/providers reflects disabled state', async () => {
     // Disable codex
     await request(app)
