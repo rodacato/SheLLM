@@ -6,13 +6,24 @@ const {
   createClient, listClients, updateClient, deleteClient, rotateClientKey,
   insertAuditLog, getAuditLogs, spentThisMonth,
 } = require('../db');
-const { nextMonthStartUtc } = require('../lib/time');
+const { nextMonthStartUtc, parseInstant } = require('../lib/time');
 const stats = require('../db/stats');
 const { isValidOrigin } = require('../middleware/cors');
 
 const router = Router();
 
 // Returns an error to send, or null when the field is acceptable.
+// Auth reads the value with parseInstant (UTC when it carries no zone) and the expiry pruner with
+// SQLite's datetime(), which reads only ISO 8601, so both must be able to read what is stored. An
+// edit may resend a past date: the dashboard sends an expired key's date back with any change.
+function validateExpiresAt(value, { future }) {
+  if (value === undefined || value === null) return null;
+  const instant = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? parseInstant(value) : null;
+  if (!instant) return invalidRequest('Field "expires_at" must be an ISO 8601 date-time, read as UTC when it has no offset');
+  if (future && instant <= new Date()) return invalidRequest('Field "expires_at" must be in the future');
+  return null;
+}
+
 function validateOrigins(origins) {
   if (origins === undefined || origins === null) return null;
   if (!Array.isArray(origins)) {
@@ -65,11 +76,8 @@ router.post('/keys', (req, res) => {
     return sendError(res, invalidRequest('Field "models" must be an array of model names'), req.requestId);
   }
 
-  if (expires_at !== undefined && expires_at !== null) {
-    if (typeof expires_at !== 'string' || isNaN(Date.parse(expires_at))) {
-      return sendError(res, invalidRequest('Field "expires_at" must be an ISO 8601 date string'), req.requestId);
-    }
-  }
+  const expiryError = validateExpiresAt(expires_at, { future: true });
+  if (expiryError) return sendError(res, expiryError, req.requestId);
 
   const fieldError = validateOrigins(origins) || validateSpendLimit(spend_limit_usd);
   if (fieldError) return sendError(res, fieldError, req.requestId);
@@ -126,11 +134,8 @@ router.patch('/keys/:id', (req, res) => {
     return sendError(res, invalidRequest('Field "active" must be 0 or 1'), req.requestId);
   }
 
-  if (expires_at !== undefined && expires_at !== null) {
-    if (typeof expires_at !== 'string' || isNaN(Date.parse(expires_at))) {
-      return sendError(res, invalidRequest('Field "expires_at" must be an ISO 8601 date string'), req.requestId);
-    }
-  }
+  const expiryError = validateExpiresAt(expires_at, { future: false });
+  if (expiryError) return sendError(res, expiryError, req.requestId);
 
   const fieldError = validateOrigins(origins) || validateSpendLimit(spend_limit_usd);
   if (fieldError) return sendError(res, fieldError, req.requestId);
