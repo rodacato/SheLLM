@@ -142,6 +142,24 @@ describe('config defaults', () => {
     assert.throws(() => config.get('SHELLM_NOT_A_SETTING'), /Unknown setting/);
   });
 
+  it('tracks consumed secrets without keeping their values and clears them on reset', () => {
+    assert.throws(() => config.markConsumedSecret('PORT'), /not a secret setting/);
+
+    process.env.SHELLM_ADMIN_PASSWORD = 'ephemeral-boot-secret';
+    config.markConsumedSecret('SHELLM_ADMIN_PASSWORD');
+    delete process.env.SHELLM_ADMIN_PASSWORD;
+
+    assert.equal(config.get('SHELLM_ADMIN_PASSWORD'), null);
+    assert.equal(config.sourceOf('SHELLM_ADMIN_PASSWORD'), 'environment');
+    const entry = config.all().find((setting) => setting.name === 'SHELLM_ADMIN_PASSWORD');
+    assert.equal(entry.value, '********');
+    assert.equal(entry.source, 'environment');
+
+    config.reset();
+    assert.equal(config.sourceOf('SHELLM_ADMIN_PASSWORD'), 'default');
+    assert.equal(config.all().find((setting) => setting.name === 'SHELLM_ADMIN_PASSWORD').value, null);
+  });
+
   it('declares a since, a reload class and a description for every setting', () => {
     for (const [name, entry] of Object.entries(schema)) {
       assert.match(entry.since, /^v\d+\.\d+\.\d+$/, `${name} has no release`);

@@ -7,6 +7,7 @@ const {
   cliFailed,
   providerUnavailable,
   timeout,
+  internalError,
   fromCatchable,
   sendError,
 } = require('../src/errors');
@@ -34,6 +35,8 @@ describe('errors', () => {
       { fn: () => cliFailed('claude', 'crash'), status: 502, code: 'cli_failed' },
       { fn: () => providerUnavailable('down'), status: 503, code: 'provider_unavailable' },
       { fn: () => timeout('claude'), status: 504, code: 'timeout' },
+      { fn: () => internalError('boom'), status: 500, code: 'internal_error' },
+      { fn: () => internalError(), status: 500, code: 'internal_error' },
     ];
 
     for (const { fn, status, code } of cases) {

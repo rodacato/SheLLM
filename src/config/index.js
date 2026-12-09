@@ -10,6 +10,10 @@ const { CONFIG_FILE } = require('../cli/paths');
 let fileCache = null;
 let fileCachePath = null;
 let bornAt = null;
+// Secrets consumed and removed from process.env at boot (e.g. SHELLM_ADMIN_PASSWORD) so
+// subprocesses cannot inherit them. Only provenance (`config file` | `environment`) is kept,
+// never the plaintext value.
+const consumedSecrets = new Map();
 
 // Written by `shellm init` when it creates the config, and never updated afterwards: it records
 // which release the file was born under, which is what separates "this update added a setting"
@@ -46,6 +50,11 @@ function reload() {
   fileCache = null;
   fileCachePath = null;
   bornAt = null;
+}
+
+function reset() {
+  reload();
+  consumedSecrets.clear();
 }
 
 function entryOf(name) {
@@ -95,10 +104,23 @@ function get(name) {
 function sourceOf(name) {
   const entry = entryOf(name);
   const raw = rawValue(name);
-  if (raw === null || coerce(raw, entry) === null) return 'default';
+  if (raw === null || coerce(raw, entry) === null) {
+    return consumedSecrets.get(name) || 'default';
+  }
   const file = fromFile()[name];
   if (file !== undefined && file === process.env[name]) return 'config file';
   return 'environment';
+}
+
+function markConsumedSecret(name) {
+  const entry = entryOf(name);
+  if (!entry.secret) throw new Error(`${name} is not a secret setting`);
+  const raw = rawValue(name);
+  if (raw === null || coerce(raw, entry) === null) {
+    consumedSecrets.delete(name);
+    return;
+  }
+  consumedSecrets.set(name, sourceOf(name));
 }
 
 // Absent from the operator's config file — which is not the same as unset, and is the question
@@ -121,10 +143,11 @@ function names() {
 function all() {
   return names().map((name) => {
     const entry = schema[name];
+    const current = get(name);
     return {
       name,
       section: entry.section,
-      value: entry.secret && get(name) !== null ? '********' : get(name),
+      value: entry.secret && (current !== null || consumedSecrets.has(name)) ? '********' : current,
       source: sourceOf(name),
       since: entry.since,
       reload: entry.reload,
@@ -170,6 +193,6 @@ function unseen(version = running()) {
 }
 
 module.exports = {
-  get, sourceOf, isInConfigFile, names, all, reload, schema, unseen, compare, running, restartCommand,
-  configBornAt,
+  get, sourceOf, isInConfigFile, names, all, reload, reset, markConsumedSecret, schema, unseen,
+  compare, running, restartCommand, configBornAt,
 };

@@ -137,6 +137,10 @@ function validateResponseFormat(format) {
  * Returns null if valid, or an error object if invalid.
  */
 function validate(body) {
+  if (!isPlainObject(body)) {
+    return invalidRequest('Request body must be a JSON object');
+  }
+
   const { model, messages, max_tokens } = body;
 
   if (!model) {

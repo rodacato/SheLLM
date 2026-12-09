@@ -68,6 +68,7 @@ let credentials = { password: undefined, expectedUser: null };
 // Read from the environment and drop the password from it, so a subprocess cannot inherit it.
 // Called once at boot; the login route reuses what it captured.
 function loadCredentials() {
+  config.markConsumedSecret('SHELLM_ADMIN_PASSWORD');
   credentials = {
     password: process.env.SHELLM_ADMIN_PASSWORD,
     expectedUser: config.get('SHELLM_ADMIN_USER'),

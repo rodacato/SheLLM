@@ -145,6 +145,41 @@ describe('admin /admin/config', () => {
     fs.writeFileSync(configFile, '');
     config.reload();
   });
+
+  it('reports SHELLM_ADMIN_PASSWORD as configured and masked even after boot deletes it from process.env', async () => {
+    assert.strictEqual(process.env.SHELLM_ADMIN_PASSWORD, undefined, 'boot must still drop SHELLM_ADMIN_PASSWORD from process.env');
+
+    const res = await read();
+    const adminPassword = res.body.settings.find((setting) => setting.name === 'SHELLM_ADMIN_PASSWORD');
+
+    assert.ok(adminPassword);
+    assert.strictEqual(adminPassword.secret, true);
+    assert.strictEqual(adminPassword.value, '********');
+    assert.strictEqual(adminPassword.source, 'environment');
+    assert.ok(
+      !JSON.stringify(res.body).includes('test-admin-pass'),
+      'the plaintext admin password must never appear in /admin/config',
+    );
+  });
+
+  it('preserves config file provenance for a consumed secret without keeping its plaintext value', () => {
+    fs.writeFileSync(configFile, 'SHELLM_ADMIN_PASSWORD=from-file-secret\n');
+    config.reload();
+    process.env.SHELLM_ADMIN_PASSWORD = 'from-file-secret';
+    config.markConsumedSecret('SHELLM_ADMIN_PASSWORD');
+    delete process.env.SHELLM_ADMIN_PASSWORD;
+
+    assert.strictEqual(config.get('SHELLM_ADMIN_PASSWORD'), null);
+    assert.strictEqual(config.sourceOf('SHELLM_ADMIN_PASSWORD'), 'config file');
+    const entry = config.all().find((setting) => setting.name === 'SHELLM_ADMIN_PASSWORD');
+    assert.strictEqual(entry.value, '********');
+    assert.strictEqual(entry.source, 'config file');
+
+    fs.writeFileSync(configFile, '');
+    config.reset();
+    assert.strictEqual(config.sourceOf('SHELLM_ADMIN_PASSWORD'), 'default');
+    assert.strictEqual(config.all().find((setting) => setting.name === 'SHELLM_ADMIN_PASSWORD').value, null);
+  });
 });
 
 // The page's own file, loaded the way the browser loads it; only fetch is stood in for.

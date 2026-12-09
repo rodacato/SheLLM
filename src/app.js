@@ -21,7 +21,7 @@ const adminUpdateRouter = require('./admin/update');
 const adminConfigRouter = require('./admin/config');
 const { dashboardHtml } = require('./admin/views');
 const { wantsHtml } = require('./middleware/admin-session');
-const { sendApiError, invalidRequest, notFound, payloadTooLarge } = require('./errors');
+const { sendApiError, invalidRequest, notFound, payloadTooLarge, internalError } = require('./errors');
 const path = require('node:path');
 
 // nosemgrep: javascript.express.security.audit.express-check-csurf-middleware-usage.express-check-csurf-middleware-usage — SameSite=Lax session, and admin-auth refuses cross-site cookie writes (isCrossSiteWrite)
@@ -73,7 +73,8 @@ app.use(requestId);
 // Validate Content-Type on POST/PATCH requests with body. The login form posts urlencoded.
 app.use((req, res, next) => {
   if (req.path.startsWith('/admin/login') || req.path.startsWith('/admin/logout')) return next();
-  if ((req.method === 'POST' || req.method === 'PATCH') && req.headers['content-length'] > 0 && !req.is('json')) {
+  const hasBody = Number(req.headers['content-length']) > 0 || Boolean(req.headers['transfer-encoding']);
+  if ((req.method === 'POST' || req.method === 'PATCH') && hasBody && !req.is('json')) {
     return sendApiError(req, res, invalidRequest('Content-Type must be application/json'), req.requestId);
   }
   next();
@@ -105,15 +106,17 @@ app.get('/metrics', metricsAuth, async (_req, res) => {
   res.type(metricsRegistry.contentType).send(await metricsRegistry.metrics());
 });
 
-// --- GET /health/detailed (full diagnostics, admin auth required) ---
-app.get('/health/detailed', adminAuth, async (req, res) => {
+async function detailedHealthHandler(req, res) {
   try {
     const status = await getHealthStatus();
     res.json(status);
   } catch (err) {
-    sendApiError(req, res, { status: 500, code: 'internal_error', message: err.message }, req.requestId);
+    sendApiError(req, res, internalError(err.message), req.requestId);
   }
-});
+}
+
+// --- GET /health/detailed (full diagnostics, admin auth required) ---
+app.get('/health/detailed', adminAuth, detailedHealthHandler);
 
 
 // --- GET /v1/models (authenticated) ---
@@ -140,7 +143,7 @@ app.get('/admin/sw.js', (_req, res) => {
   res.type('application/javascript').set('Cache-Control', 'no-cache').sendFile('sw.js', { root: ADMIN_PUBLIC });
 });
 
-app.use('/admin', adminLoginRouter);
+app.use('/admin', adminSecurityHeaders, adminLoginRouter);
 app.use('/admin', adminAuth, adminKeysRouter);
 app.use('/admin', adminAuth, adminLogsRouter);
 app.use('/admin', adminAuth, adminStatsRouter);
@@ -149,14 +152,7 @@ app.use('/admin', adminAuth, adminUpdateRouter);
 app.use('/admin', adminAuth, adminConfigRouter);
 
 // Admin health endpoint (detailed, for dashboard)
-app.get('/admin/health', adminAuth, async (req, res) => {
-  try {
-    const status = await getHealthStatus();
-    res.json(status);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+app.get('/admin/health', adminAuth, detailedHealthHandler);
 
 // Security headers for admin dashboard
 function adminSecurityHeaders(req, res, next) {
