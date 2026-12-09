@@ -30,7 +30,7 @@ async function readServing() {
       headers: { Authorization: `Basic ${auth}` },
       signal: AbortSignal.timeout(15000),
     });
-    if (!res.ok) return { reachable: true, verified: false, error: `/admin/health answered ${res.status}` };
+    if (!res.ok) return { reachable: true, verified: false, httpStatus: res.status, error: `/admin/health answered ${res.status}` };
     const health = await res.json();
     return {
       reachable: true,

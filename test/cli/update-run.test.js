@@ -50,7 +50,7 @@ function buildReleases(secondRelease, firstRelease = {}) {
 
 // What the running service reports is decided by the commit it was last restarted on, so a restart
 // that never happens leaves it serving the old release — exactly as on a host.
-function fakeHost({ statusFor = () => 'ok', failing = {}, verified = true, snapshot } = {}) {
+function fakeHost({ statusFor = () => 'ok', failing = {}, verified = true, snapshot, adminHealth } = {}) {
   const calls = [];
   const out = [];
   let runningOn = git(app, 'rev-parse', 'HEAD').trim();
@@ -71,9 +71,13 @@ function fakeHost({ statusFor = () => 'ok', failing = {}, verified = true, snaps
       if (cmd === 'systemctl restart shellm') runningOn = git(app, 'rev-parse', 'HEAD').trim();
       return '';
     },
-    serving: () => (verified
-      ? { reachable: true, verified: true, commit: runningOn.slice(0, 7), status: statusFor(runningOn) }
-      : { reachable: true, verified: false }),
+    serving: () => {
+      const unverified = adminHealth?.();
+      if (unverified) return { reachable: true, verified: false, ...unverified };
+      return verified
+        ? { reachable: true, verified: true, commit: runningOn.slice(0, 7), status: statusFor(runningOn) }
+        : { reachable: true, verified: false };
+    },
     snapshot: snapshot || (() => ({ ok: true, path: '/var/lib/shellm/backups/20260927T000000Z' })),
     sleep: () => {},
     log: (line) => out.push(line),
@@ -216,6 +220,33 @@ describe('shellm update, judged by what the service runs', () => {
     const outcome = run({ host });
     assert.equal(outcome.code, 0);
     assert.match(outcome.summary, /\(not verified: SHELLM_ADMIN_PASSWORD is unset\)$/);
+  });
+
+  it('rolls back when /admin/health keeps failing, instead of calling the port enough', () => {
+    buildReleases({ README: 'two' });
+    const { host } = fakeHost({ adminHealth: () => ({ httpStatus: 500, error: '/admin/health answered 500' }) });
+    const outcome = run({ host });
+    assert.equal(outcome.code, 1);
+    assert.match(outcome.summary, /rolled back/);
+  });
+
+  it('retries a failing /admin/health and succeeds once it answers', () => {
+    buildReleases({ README: 'two' });
+    let failures = 2;
+    const { host } = fakeHost({ adminHealth: () => (failures-- > 0 ? { error: 'The operation was aborted due to timeout' } : null) });
+    const outcome = run({ host });
+    assert.equal(outcome.code, 0, outcome.summary);
+    assert.doesNotMatch(outcome.summary, /not verified/);
+  });
+
+  // A 401 means the config's admin password is not the running service's: the release may be fine,
+  // and rolling it back would not fix the credentials.
+  it('warns without rolling back when /admin/health refuses the credentials', () => {
+    buildReleases({ README: 'two' });
+    const { host } = fakeHost({ adminHealth: () => ({ httpStatus: 401, error: '/admin/health answered 401' }) });
+    const outcome = run({ host });
+    assert.equal(outcome.code, 0);
+    assert.match(outcome.summary, /not verified: .*401/);
   });
 
   describe('the CLI pins', () => {
