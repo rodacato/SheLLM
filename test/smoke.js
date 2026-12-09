@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+'use strict';
+
 /**
  * SheLLM Smoke Tests
  *
@@ -90,36 +92,56 @@ function formatMs(ms) {
 // ---------------------------------------------------------------------------
 // Phase 1: Server health
 // ---------------------------------------------------------------------------
-let healthyProviders = [];
+const healthyProviders = [];
 
 async function phaseHealth() {
   header('Phase 1: Server health');
 
-  // 1a. Health endpoint
+  // 1a. Unauthenticated liveness probe
   try {
     const res = await fetch(`${BASE}/health`);
     const body = await res.json();
 
     if (res.ok && body.status === 'ok') {
-      pass('GET /health', `uptime ${body.uptime_seconds}s`);
+      pass('GET /health', 'status=ok');
     } else {
       fail('GET /health', `status=${res.status}`);
       return false;
     }
-
-    // Detect healthy providers
-    for (const [name, status] of Object.entries(body.providers || {})) {
-      if (status.authenticated) {
-        healthyProviders.push(name);
-      }
-    }
-    log(`  ${DIM}  Providers available: ${healthyProviders.join(', ') || 'none'}${RESET}`);
   } catch (e) {
     fail('GET /health', e.message);
     return false;
   }
 
-  // 1b. Models endpoint is tested after key setup (it may require auth)
+  // 1b. Detailed diagnostics (requires admin auth)
+  try {
+    const res = await adminFetch('/health/detailed');
+    const body = await res.json();
+
+    if (!res.ok) {
+      fail('GET /health/detailed', `status=${res.status}`);
+      return false;
+    }
+
+    if (body.status === 'down') {
+      fail('GET /health/detailed', 'status=down (no healthy providers)');
+    } else {
+      pass('GET /health/detailed', `status=${body.status} uptime ${body.uptime_seconds}s`);
+    }
+
+    // Detect enabled, authenticated providers
+    for (const [name, status] of Object.entries(body.providers || {})) {
+      if (status.enabled !== false && status.authenticated === true) {
+        healthyProviders.push(name);
+      }
+    }
+    log(`  ${DIM}  Providers available: ${healthyProviders.join(', ') || 'none'}${RESET}`);
+  } catch (e) {
+    fail('GET /health/detailed', e.message);
+    return false;
+  }
+
+  // Models endpoint is tested after key setup (it requires auth)
 
   return true;
 }
@@ -179,13 +201,13 @@ async function testProvider(provider) {
     const res = await apiFetch('/v1/messages', {
       model: provider,
       max_tokens: 50,
-      messages: [{ role: 'user', content: `Respond with ONLY the word PONG` }],
+      messages: [{ role: 'user', content: 'Respond with ONLY the word PONG' }],
     });
     const duration = Date.now() - start;
     const body = await res.json();
 
     if (res.status !== 200) {
-      fail(testName, `HTTP ${res.status}: ${body.error || body.message}`);
+      fail(testName, `HTTP ${res.status}: ${body.error?.message || body.error || body.message}`);
       return;
     }
 
@@ -260,7 +282,6 @@ async function phaseConcurrency() {
     }),
   );
   const wallTime = Date.now() - globalStart;
-  const sumTime = timings.reduce((s, t) => s + t.duration, 0);
   const allOk = timings.filter((t) => t.ok);
 
   // Log individual results

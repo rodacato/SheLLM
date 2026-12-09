@@ -14,7 +14,7 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
-echo "==> systemd and logrotate"
+echo "==> systemd"
 systemctl disable --now shellm-update.path 2>/dev/null || true
 systemctl disable --now shellm-backup.timer 2>/dev/null || true
 systemctl disable --now shellm 2>/dev/null || true

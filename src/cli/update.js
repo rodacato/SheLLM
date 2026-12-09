@@ -21,7 +21,6 @@ const SYSTEM_FILES = [
   { src: 'config/systemd/shellm-backup.service', dest: '/etc/systemd/system/shellm-backup.service' },
   { src: 'config/systemd/shellm-backup.timer', dest: '/etc/systemd/system/shellm-backup.timer' },
   { src: 'config/tmpfiles.d/shellm.conf', dest: '/etc/tmpfiles.d/shellm.conf' },
-  { src: 'config/logrotate.conf', dest: '/etc/logrotate.d/shellm' },
   { src: 'scripts/setup/shellm-update-runner.sh', dest: '/usr/local/lib/shellm/shellm-update-runner.sh', mode: '0755' },
 ];
 
@@ -153,14 +152,6 @@ function update(host) {
     applied.migrations = [...touched].some((f) => f.startsWith('src/db/migrations/'));
     host.exec('npm run migrate');
     host.log('  done');
-
-    step(host, 'Rebuilding API docs');
-    try {
-      host.exec('npm run docs:build 2>/dev/null');
-      host.log('  done');
-    } catch {
-      host.log('  skipped (redocly not available)');
-    }
 
     current = 'system files';
     step(host, 'Checking installed system files');

@@ -63,7 +63,7 @@ echo "  checking out ${REF}"
 as_service_user "git -C ${APP_DIR} checkout --detach ${REF}"
 as_service_user "cd ${APP_DIR} && npm ci --omit=dev"
 (cd "${APP_DIR}" && npm link)
-as_service_user "mkdir -p ~/.shellm/logs"
+as_service_user "mkdir -p ~/.shellm"
 
 # The pins travel with the release just checked out, so a host runs the CLIs that release was tested with.
 pinned() { node -p "require('${APP_DIR}/config/cli-versions/package.json').dependencies['$1']"; }
@@ -102,9 +102,8 @@ if [[ ! -f "${CONFIG_FILE}" && -f "${APP_DIR}/.env" ]]; then
   echo "  moved ${APP_DIR}/.env to ${CONFIG_FILE}"
 fi
 
-echo "==> systemd and logrotate"
+echo "==> systemd"
 cp "${APP_DIR}/shellm.service" /etc/systemd/system/shellm.service
-cp "${APP_DIR}/config/logrotate.conf" /etc/logrotate.d/shellm
 systemctl daemon-reload
 systemctl enable shellm
 
