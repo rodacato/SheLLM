@@ -61,11 +61,16 @@ function coerceBool(value, defaultsTo) {
   return defaultsTo === true ? value !== 'false' : value === 'true';
 }
 
+// null means the value is unusable and the default applies: parseInt would read "300s" as 300 ms,
+// and a list of only commas would bind every interface.
 function coerce(value, entry) {
   switch (entry.type) {
-    case 'int': return parseInt(value, 10);
+    case 'int': return /^\s*-?\d+\s*$/.test(value) ? parseInt(value, 10) : null;
     case 'bool': return coerceBool(value, entry.default);
-    case 'list': return String(value).split(',').map((item) => item.trim()).filter(Boolean);
+    case 'list': {
+      const items = String(value).split(',').map((item) => item.trim()).filter(Boolean);
+      return items.length ? items : null;
+    }
     default: return value;
   }
 }
@@ -81,7 +86,7 @@ function get(name) {
   const entry = entryOf(name);
   const raw = rawValue(name);
   if (raw === null) return entry.default;
-  return coerce(raw, entry);
+  return coerce(raw, entry) ?? entry.default;
 }
 
 // `default` | `config file` | `environment`, after pg_settings. A name the real environment and the
