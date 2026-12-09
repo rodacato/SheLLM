@@ -29,8 +29,11 @@ get:
 delete:
   operationId: clearLogs
   tags: [Logs]
-  summary: Delete all request logs
-  description: Deletes every row, ignoring the filters the list endpoint takes.
+  summary: Delete the request logs
+  description: >-
+    Deletes every row except this month's (UTC) rows that carry a cost and belong to a key,
+    because a key's monthly spend is summed from them. Ignores the filters the list endpoint
+    takes, and writes an audit entry.
   security:
     - BasicAuth: []
   responses:
@@ -44,6 +47,9 @@ delete:
               deleted:
                 type: integer
                 description: Number of log entries deleted
+              kept:
+                type: integer
+                description: Number of log entries kept because they count toward a key's spend
     '401':
       $ref: "../responses/Unauthorized.yaml"
     '429':
