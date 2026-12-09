@@ -5,7 +5,7 @@
 set -euo pipefail
 
 # --- Lint check ---
-if ! npm run lint --silent 2>/dev/null; then
+if ! npm run lint --silent; then
   echo ""
   echo "Lint failed. Fix errors before committing."
   echo "Run: npm run lint:fix"
@@ -14,7 +14,7 @@ fi
 
 PATTERNS=(
   'shellm-[0-9a-f]{32}'                 # SheLLM client keys, per src/db/clients.js
-  '\bsk-[a-zA-Z0-9_-]{16,}'             # Provider API keys; \b keeps csk- test fixtures out
+  '(^|[^a-zA-Z0-9_])sk-[a-zA-Z0-9_-]{16,}' # Provider API keys; boundary keeps csk- test fixtures out
   'CLAUDE_CODE_OAUTH_TOKEN=[A-Za-z0-9_-]{16,}' # A literal token, not an env reference
 )
 
@@ -26,7 +26,7 @@ fi
 
 for pattern in "${PATTERNS[@]}"; do
   # Check staged content (not working tree)
-  if git diff --cached -U0 | grep '^+' | grep -qP "$pattern"; then
+  if git diff --cached -U0 | grep '^+' | grep -qE "$pattern"; then
     echo "ERROR: Potential secret detected in staged changes."
     echo "Pattern: $pattern"
     echo ""

@@ -29,7 +29,7 @@
     "test:coverage": "mkdir -p coverage && node --experimental-test-module-mocks --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-lines=85 --test-coverage-branches=78 --test-coverage-functions=85 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test 'test/*.test.js' 'test/**/*.test.js'",
     "test:e2e": "node --test --test-timeout 120000 test/e2e/*.e2e.js",
     "test:cli": "node --test --test-timeout 60000 test/cli/*.cli.js",
-    "smoke": "node test/smoke.mjs",
+    "smoke": "node test/smoke.js",
     "conformance:record": "node --env-file-if-exists=.env.conformance test/conformance/record.js",
     "conformance:report": "node --env-file-if-exists=.env.conformance test/conformance/report.js",
     "audit:security": "node scripts/audit-deps.js",

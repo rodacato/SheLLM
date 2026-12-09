@@ -65,10 +65,19 @@ jobs:
       - name: Audit runtime dependencies
         run: npm run audit:security
 
-      - name: Test
-        run: npm test
-
-      # Separate from the step above so a failing test always blocks while the minimum only warns.
-      - name: Coverage
-        continue-on-error: ${{ env.COVERAGE_BLOCKING != 'true' }}
-        run: npm run test:coverage
+      # Run the suite once with coverage instrumentation. Threshold flags are only enforced when
+      # COVERAGE_BLOCKING is "true" because node --test exits 1 for both test failures and
+      # threshold breaches; leaving thresholds off here guarantees a failing test always blocks
+      # while coverage stays advisory and the suite never runs twice.
+      - name: Test & coverage
+        run: |
+          if [ "${COVERAGE_BLOCKING}" = "true" ]; then
+            npm run test:coverage
+          else
+            mkdir -p coverage
+            node --experimental-test-module-mocks --experimental-test-coverage \
+              --test-coverage-include='src/**' \
+              --test-reporter=spec --test-reporter-destination=stdout \
+              --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \
+              --test 'test/*.test.js' 'test/**/*.test.js'
+          fi
