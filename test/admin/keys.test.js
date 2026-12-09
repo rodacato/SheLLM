@@ -182,6 +182,33 @@ describe('admin /admin/keys', () => {
     assert.strictEqual(one.body.logs.length, 1);
   });
 
+  // Auth and the expiry pruner both read expires_at: auth as UTC when it carries no zone, the
+  // pruner through SQLite's datetime(), which reads only ISO 8601.
+  describe('expires_at', () => {
+    const create = (expires_at) => request(app)
+      .post('/admin/keys')
+      .set('Authorization', `Basic ${adminCreds}`)
+      .send({ name: `exp-${Math.random()}`, expires_at });
+    const edit = (id, expires_at) => request(app)
+      .patch(`/admin/keys/${id}`)
+      .set('Authorization', `Basic ${adminCreds}`)
+      .send({ expires_at });
+
+    it('is accepted on create only as an ISO 8601 instant in the future', async () => {
+      for (const refused of ['December 9, 2099', '2020-01-01T00:00:00Z']) {
+        assert.strictEqual((await create(refused)).status, 400, refused);
+      }
+      const zoneless = new Date(Date.now() + 3600000).toISOString().slice(0, 19);
+      assert.strictEqual((await create(zoneless)).status, 201);
+    });
+
+    it('may be resent in the past on an edit, as the dashboard does for an expired key', async () => {
+      const key = await create(new Date(Date.now() + 3600000).toISOString());
+      assert.strictEqual((await edit(key.body.key.id, '2020-01-01T00:00:00.000Z')).status, 200);
+      assert.strictEqual((await edit(key.body.key.id, 'December 9, 2099')).status, 400);
+    });
+  });
+
   it('POST /admin/keys/:id/rotate returns new key', async () => {
     // Re-activate and get id
     const list = await request(app)
