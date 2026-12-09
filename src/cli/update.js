@@ -231,8 +231,14 @@ function gate(host, commit, attempts = GATE_ATTEMPTS) {
     const s = host.serving();
     if (!s || !s.reachable) { seen = 'the service does not answer'; continue; }
     if (!s.verified) {
-      // Without admin credentials there is nothing to ask but the port; say so rather than claim more.
-      return { ok: true, seen: 'answering', note: ` (not verified: ${s.error || 'SHELLM_ADMIN_PASSWORD is unset'})` };
+      // Without credentials the service accepts there is nothing to ask but the port; say so rather
+      // than claim more. Rolling back would not fix a wrong password.
+      if (!s.error || s.httpStatus === 401 || s.httpStatus === 403) {
+        return { ok: true, seen: 'answering', note: ` (not verified: ${s.error || 'SHELLM_ADMIN_PASSWORD is unset'})` };
+      }
+      // A 500 or a timeout is the new release failing, so it gets the same retries as a wrong build.
+      seen = `answering, but ${s.error}`;
+      continue;
     }
     const sameBuild = !!s.commit && commit.startsWith(s.commit);
     if (sameBuild && s.status !== 'down') return { ok: true, seen: `serving ${s.commit}`, note: '' };
