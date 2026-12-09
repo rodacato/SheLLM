@@ -43,6 +43,12 @@ describe('claude provider', () => {
     });
   });
 
+  it('parseOutput returns an empty answer as empty, not as the raw JSON', () => {
+    const parsed = parseOutput(JSON.stringify({ type: 'result', result: '', total_cost_usd: 0.01 }), '');
+    assert.strictEqual(parsed.content, '');
+    assert.strictEqual(parsed.cost_usd, 0.01);
+  });
+
   it('parseOutput keeps the cache counters that make tokens match cost', () => {
     const real = readFileSync(
       path.join(__dirname, '../fixtures/claude/2.1.273/result-haiku.json'), 'utf8',

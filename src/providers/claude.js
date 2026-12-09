@@ -177,7 +177,7 @@ function parseOutput(stdout, stderr) {
 
   const content = data.structured_output !== undefined
     ? JSON.stringify(data.structured_output)
-    : data.result || data.content || stdout;
+    : data.result ?? data.content ?? stdout;
   return {
     content: stripNonPrintable(content),
     cost_usd: data.total_cost_usd || data.cost_usd || null,
