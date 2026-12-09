@@ -123,3 +123,27 @@ describe('db/stats limitState', () => {
     assert.equal(stats.limitState(DAY), null);
   });
 });
+
+describe('db/stats errorBreakdown', () => {
+  before(() => {
+    try { closeDb(); } catch { /* not open */ }
+    initDb(':memory:');
+  });
+
+  after(() => closeDb());
+
+  // The row shows the upstream model, so two upstream models are two rows even when the
+  // requested alias is the same.
+  it('groups by the model it shows, not the alias requested', () => {
+    for (const [id, upstream] of [['u1', 'claude-sonnet-4-5'], ['u2', 'claude-sonnet-4-6']]) {
+      insertRequestLog({
+        request_id: id, client_name: 'app', provider: 'claude', model: 'claude-sonnet',
+        upstream_model: upstream, status: 500, duration_ms: 10, path: '/v1/messages',
+      });
+    }
+    const rows = stats.errorBreakdown(DAY);
+    assert.deepEqual(rows.map((row) => [row.model, row.count]).sort(), [
+      ['claude-sonnet-4-5', 1], ['claude-sonnet-4-6', 1],
+    ]);
+  });
+});

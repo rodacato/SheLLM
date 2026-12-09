@@ -186,7 +186,8 @@ function errorBreakdown(interval, limit = 20) {
       MAX(created_at) AS last_seen_at
     FROM request_logs
     WHERE ${LOGGED} AND status >= 400
-    GROUP BY status, error_code, client_name, model, path
+    -- By position: a column name here binds to the raw column, not the COALESCE alias above.
+    GROUP BY 1, 2, 3, 4, 5
     ORDER BY last_seen_at DESC, count DESC
     LIMIT ?
   `).all(interval, limit);
