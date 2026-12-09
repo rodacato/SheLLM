@@ -11,7 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- address the pre-PR review of the bugs audit branch
+- **routing:** an answer past the 1 MB output cap no longer trips the provider's circuit or re-runs on another provider, and a fallback reports the model that ran
+- **admin:** `PATCH /admin/providers` validates `enabled`, so the string `"false"` no longer enables a provider
+- **update:** a 429 from `/admin/health` (the login lockout) passes as not verified instead of rolling back
+- **config:** `shellm config` reports a setting whose value could not be read as `default`
 - **admin:** accept a key's expires_at only in a form auth and the pruner read alike
 - **messages:** refuse a message role the Messages API does not define
 - **providers:** fail when the CLI output passes the 1 MB cap
