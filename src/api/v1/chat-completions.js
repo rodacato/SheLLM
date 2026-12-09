@@ -74,7 +74,7 @@ function conversationParts(conversation, single) {
 
 /**
  * Extract system prompt and user prompt from OpenAI messages array.
- * - First message with role "system" becomes the system prompt
+ * - First message with role "system" or "developer" (OpenAI's newer name for it) becomes the system prompt
  * - Single user message: content used directly as prompt
  * - Multi-turn: non-system messages formatted as "role: content\n" pairs
  */
@@ -83,7 +83,7 @@ function extractMessages(messages) {
   const conversation = [];
 
   for (const msg of messages) {
-    if (msg.role === 'system' && system === null) {
+    if ((msg.role === 'system' || msg.role === 'developer') && system === null) {
       system = msg.content;
     } else {
       conversation.push(msg);
@@ -171,30 +171,30 @@ function validate(body) {
     return invalidRequest(`Unknown model: ${model}. Use GET /v1/models for available models.`);
   }
 
-  if (max_tokens !== undefined) {
+  if (max_tokens != null) {
     if (typeof max_tokens !== 'number' || !Number.isInteger(max_tokens) || max_tokens < 1 || max_tokens > 128000) {
       return invalidRequest('Field "max_tokens" must be an integer between 1 and 128000');
     }
   }
 
-  if (body.temperature !== undefined) {
+  if (body.temperature != null) {
     if (typeof body.temperature !== 'number' || body.temperature < 0 || body.temperature > 2) {
       return invalidRequest('Field "temperature" must be a number between 0 and 2');
     }
   }
 
-  if (body.top_p !== undefined) {
+  if (body.top_p != null) {
     if (typeof body.top_p !== 'number' || body.top_p < 0 || body.top_p > 1) {
       return invalidRequest('Field "top_p" must be a number between 0 and 1');
     }
   }
 
-  if (body.response_format !== undefined) {
+  if (body.response_format != null) {
     const formatError = validateResponseFormat(body.response_format);
     if (formatError) return formatError;
   }
 
-  if (body.reasoning_effort !== undefined && !REASONING_EFFORTS.includes(body.reasoning_effort)) {
+  if (body.reasoning_effort != null && !REASONING_EFFORTS.includes(body.reasoning_effort)) {
     return invalidRequest(`Field "reasoning_effort" must be one of: ${REASONING_EFFORTS.join(', ')}`);
   }
 
