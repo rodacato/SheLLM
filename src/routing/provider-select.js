@@ -3,7 +3,7 @@ const { canSendTraffic, isAvailable } = require('../infra/circuit-breaker');
 const { engines } = require('./engines');
 
 function resolveProvider(model) {
-  if (engines[model]) return engines[model];
+  if (Object.hasOwn(engines, model)) return engines[model];
   return Object.values(engines).find((engine) => engine.models && model.startsWith(`${engine.name}-`)) || null;
 }
 

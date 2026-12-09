@@ -21,6 +21,11 @@ describe('router', () => {
 
     // Unknown
     assert.strictEqual(resolveProvider('nonexistent'), null);
+
+    // A model name is caller input, and an object's inherited keys are not providers.
+    for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      assert.strictEqual(resolveProvider(name), null, name);
+    }
   });
 
   it('listProviders returns all providers with correct shape', () => {
