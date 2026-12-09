@@ -24,7 +24,7 @@ and SDK snippets, start with [`usage.md`](./usage.md).
 |---|---|---|
 | `model` | **Required** | Must be a SheLLM model name (see `/v1/models`) |
 | `messages` | **Required** | Array of `{ role, content }`. Content can be a string or an array of `text` and `image_url` parts (§6) |
-| `messages[].role` | **Supported** | `system`, `user`, `assistant` |
+| `messages[].role` | **Supported** | `system`, `developer` (read as `system`), `user`, `assistant` |
 | `max_tokens` | **Accepted** | Integer 1-128000. Validated, then ignored — no CLI has a token-cap flag, so it does not shorten the answer |
 | `temperature` | **Accepted** | Number 0-2 |
 | `top_p` | **Accepted** | Number 0-1 |

@@ -94,6 +94,28 @@ describe('/v1/chat/completions', () => {
     assert.strictEqual(res.body.choices[0].message.role, 'assistant');
   });
 
+  it('reads the developer role as the system prompt, as OpenAI does', async () => {
+    const res = await post({
+      model: 'claude',
+      messages: [
+        { role: 'developer', content: 'Be terse.' },
+        { role: 'user', content: 'hello' },
+      ],
+    });
+
+    assert.strictEqual(res.status, 200);
+    const [, , options] = require('../../../src/providers/base.js').execute.mock.calls.at(-1).arguments;
+    assert.strictEqual(options.input, 'hello');
+    assert.strictEqual(options.files['system-prompt.txt'], 'Be terse.');
+  });
+
+  it('reads an optional field sent as null as unset, as OpenAI does', async () => {
+    for (const field of ['max_tokens', 'temperature', 'top_p', 'reasoning_effort', 'response_format']) {
+      const res = await post({ model: 'claude', messages: [{ role: 'user', content: 'hello' }], [field]: null });
+      assert.strictEqual(res.status, 200, `${field}: null`);
+    }
+  });
+
   it('handles multi-turn conversation', async () => {
     const res = await post({
       model: 'claude',
