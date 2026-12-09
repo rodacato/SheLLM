@@ -150,6 +150,21 @@ describe('admin /admin/keys', () => {
     assert.strictEqual(res.status, 404);
   });
 
+  it('PATCH /admin/keys/:id with nothing to change is a bad request, not a missing key', async () => {
+    const list = await request(app)
+      .get('/admin/keys')
+      .set('Authorization', `Basic ${adminCreds}`);
+    const id = list.body.keys.find((k) => k.name === 'test-client').id;
+
+    for (const body of [{}, { unknown_field: 1 }]) {
+      const res = await request(app)
+        .patch(`/admin/keys/${id}`)
+        .set('Authorization', `Basic ${adminCreds}`)
+        .send(body);
+      assert.strictEqual(res.status, 400, JSON.stringify(body));
+    }
+  });
+
   it('POST /admin/keys/:id/rotate returns new key', async () => {
     // Re-activate and get id
     const list = await request(app)
