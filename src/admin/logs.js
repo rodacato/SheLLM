@@ -2,6 +2,7 @@
 
 const { Router } = require('express');
 const { getDb, insertAuditLog } = require('../db');
+const { sendError, invalidRequest } = require('../errors');
 const { monthStartUtc, toSqliteDatetime } = require('../lib/time');
 
 const router = Router();
@@ -10,7 +11,7 @@ const { LOG_FIELDS } = require('../db/request-logs');
 
 const LOG_COLUMNS = ['id', ...LOG_FIELDS, 'created_at'].join(', ');
 
-function buildWhereClause(query) {
+function buildWhereClause(query, db) {
   const conditions = [];
   const params = [];
 
@@ -31,23 +32,33 @@ function buildWhereClause(query) {
     params.push(query.error_code);
   }
   if (query.status) {
-    const s = query.status;
-    if (/^\d$/.test(s)) {
-      const base = parseInt(s, 10) * 100;
+    const s = String(query.status).toLowerCase();
+    if (/^\d(xx)?$/.test(s)) {
+      const base = parseInt(s[0], 10) * 100;
       conditions.push('status >= ? AND status < ?');
       params.push(base, base + 100);
     } else if (/^\d{3}$/.test(s)) {
       conditions.push('status = ?');
       params.push(parseInt(s, 10));
+    } else {
+      return { error: 'Filter "status" must be a class (5 or 5xx) or a code (502)' };
     }
   }
-  // created_at is SQLite's 'YYYY-MM-DD HH:MM:SS' in UTC; datetime() brings ISO 8601 input to it.
+  // created_at is SQLite's 'YYYY-MM-DD HH:MM:SS' in UTC; datetime() brings ISO 8601 input to it, and
+  // answers NULL for anything else, which would silently match no row.
+  for (const name of ['from', 'to']) {
+    if (query[name] && db && db.prepare('SELECT datetime(?) AS d').get(String(query[name])).d === null) {
+      return { error: `Filter "${name}" must be an ISO 8601 date or date-time` };
+    }
+  }
   if (query.from) {
     conditions.push('created_at >= datetime(?)');
     params.push(query.from);
   }
   if (query.to) {
-    conditions.push('created_at <= datetime(?)');
+    // A bare date means the whole of that day, not its first second.
+    const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(query.to);
+    conditions.push(dateOnly ? "created_at < datetime(?, '+1 day')" : 'created_at <= datetime(?)');
     params.push(query.to);
   }
 
@@ -69,7 +80,8 @@ function csvEscape(value) {
 
 router.get('/logs/export', (req, res) => {
   const db = getDb();
-  const { where, params } = buildWhereClause(req.query);
+  const { where, params, error } = buildWhereClause(req.query, db);
+  if (error) return sendError(res, invalidRequest(error), req.requestId);
 
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   res.set('Content-Type', 'text/csv; charset=utf-8');
@@ -97,7 +109,8 @@ router.get('/logs', (req, res) => {
 
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
   const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
-  const { where, params } = buildWhereClause(req.query);
+  const { where, params, error } = buildWhereClause(req.query, db);
+  if (error) return sendError(res, invalidRequest(error), req.requestId);
 
   const total = db.prepare(`SELECT COUNT(*) as count FROM request_logs ${where}`).get(...params).count;
 

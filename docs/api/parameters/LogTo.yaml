@@ -2,5 +2,4 @@ name: to
 in: query
 schema:
   type: string
-  format: date-time
-description: End date (ISO 8601), compared against created_at
+description: End (ISO 8601 date or date-time, UTC unless it carries an offset), compared against created_at. A bare date includes the whole day. An unreadable value is a 400.

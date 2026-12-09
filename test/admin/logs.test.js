@@ -230,6 +230,32 @@ describe('admin /admin/logs', () => {
     assert.deepEqual(await ids('from=2026-01-05 10:00:00&to=2026-01-05 22:00:00'), ['req-2']);
   });
 
+  it('reads a date-only to as the whole of that day', async () => {
+    const { getDb } = require('../../src/db');
+    const today = new Date().toISOString().slice(0, 10);
+    const expected = getDb().prepare('SELECT COUNT(*) AS n FROM request_logs WHERE date(created_at) = ?').get(today).n;
+    assert.ok(expected > 0, 'the fixture must hold a row from today, or this proves nothing');
+
+    const res = await request(app).get(`/admin/logs?from=${today}&to=${today}`).set('Authorization', `Basic ${adminCreds}`);
+    assert.strictEqual(res.body.total, expected);
+  });
+
+  it('accepts a status class written as 5xx', async () => {
+    const res = await request(app).get('/admin/logs?status=5xx').set('Authorization', `Basic ${adminCreds}`);
+    assert.strictEqual(res.status, 200);
+    assert.ok(res.body.total > 0);
+    assert.ok(res.body.logs.every((log) => log.status >= 500 && log.status < 600));
+  });
+
+  it('refuses a filter it cannot read instead of answering with nothing or everything', async () => {
+    for (const query of ['from=garbage', 'to=garbage', 'status=abc', 'status=5x']) {
+      for (const route of ['/admin/logs', '/admin/logs/export']) {
+        const res = await request(app).get(`${route}?${query}`).set('Authorization', `Basic ${adminCreds}`);
+        assert.strictEqual(res.status, 400, `${route}?${query}`);
+      }
+    }
+  });
+
   it('export rejects unauthenticated request', async () => {
     const res = await request(app).get('/admin/logs/export');
     assert.strictEqual(res.status, 401);
