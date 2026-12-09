@@ -111,7 +111,7 @@ describe('admin /admin/providers', () => {
   });
 
   it('PATCH /admin/providers/:name refuses a priority or capabilities it cannot store', async () => {
-    for (const body of [{ priority: 'zzz' }, { priority: 1.5 }, { capabilities: 'str' }, { capabilities: [1] }]) {
+    for (const body of [{ priority: 'zzz' }, { priority: 1.5 }, { capabilities: 'str' }, { capabilities: [1] }, { enabled: 'false', priority: 2 }]) {
       const res = await request(app)
         .patch('/admin/providers/claude')
         .set('Authorization', `Basic ${adminCreds}`)

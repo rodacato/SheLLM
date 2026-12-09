@@ -64,6 +64,7 @@ describe('router fallback', () => {
     const [cmd, args] = execute.mock.calls.at(-1).arguments;
     assert.strictEqual(cmd, 'codex');
     assert.ok(!args.includes('claude-sonnet'), `codex was handed the claude model: ${args.join(' ')}`);
+    assert.strictEqual(result.model, 'codex', 'the response named a model that never ran');
   });
 
   it('never falls back to a provider the key is not allowed to use', async () => {

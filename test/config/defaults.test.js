@@ -99,6 +99,8 @@ describe('config defaults', () => {
     assert.equal(config.get('TIMEOUT_MS'), 120000);
     process.env.MAX_CONCURRENT = '0';
     assert.equal(config.get('MAX_CONCURRENT'), 0);
+    process.env.PORT = '300s';
+    assert.equal(config.sourceOf('PORT'), 'default', 'an ignored value is not the one in effect');
   });
 
   it('keeps the two boolean idioms apart', () => {
