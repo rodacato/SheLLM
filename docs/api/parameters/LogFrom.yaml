@@ -2,5 +2,4 @@ name: from
 in: query
 schema:
   type: string
-  format: date-time
-description: Start date (ISO 8601), compared against created_at
+description: Start (ISO 8601 date or date-time, UTC unless it carries an offset), compared against created_at. An unreadable value is a 400.

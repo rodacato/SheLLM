@@ -727,6 +727,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -863,6 +866,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -3035,27 +3041,25 @@
         "in": "query",
         "schema": {
           "type": "string",
-          "pattern": "^\\d$|^\\d{3}$"
+          "pattern": "^\\d([xX]{2})?$|^\\d{3}$"
         },
-        "description": "Status class (2–5) or exact code (e.g. 200, 429). Anything else is ignored."
+        "description": "Status class (5 or 5xx) or exact code (e.g. 200, 429). Anything else is a 400."
       },
       "LogFrom": {
         "name": "from",
         "in": "query",
         "schema": {
-          "type": "string",
-          "format": "date-time"
+          "type": "string"
         },
-        "description": "Start date (ISO 8601), compared against created_at"
+        "description": "Start (ISO 8601 date or date-time, UTC unless it carries an offset), compared against created_at. An unreadable value is a 400."
       },
       "LogTo": {
         "name": "to",
         "in": "query",
         "schema": {
-          "type": "string",
-          "format": "date-time"
+          "type": "string"
         },
-        "description": "End date (ISO 8601), compared against created_at"
+        "description": "End (ISO 8601 date or date-time, UTC unless it carries an offset), compared against created_at. A bare date includes the whole day. An unreadable value is a 400."
       }
     },
     "responses": {
