@@ -34,7 +34,7 @@ labels: bug
 
 ## Logs
 
-<!-- Paste relevant output from `shellm logs -n 50` or `LOG_LEVEL=debug shellm start` -->
+<!-- Paste relevant output from `journalctl -u shellm -n 50` or `LOG_LEVEL=debug shellm start` -->
 
 ```
 ```

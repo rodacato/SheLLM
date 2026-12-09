@@ -73,7 +73,7 @@ Model names map to the CLI's own aliases — `claude-haiku` becomes `--model hai
 
 **1M context** is on by default: a named model the CLI lists a 1M variant for (`claude-sonnet`, `claude-opus`, `claude-fable` on the account this was written on) runs as the CLI's `<alias>[1m]`, and `/v1/models` shows its `context_window_1m`. With `SHELLM_CLAUDE_LONG_CONTEXT=false` it is asked for the way the Anthropic API asks for it: the same model id plus the header `anthropic-beta: context-1m-<date>` (any date), on `/v1/messages` or `/v1/chat/completions`. `claude-haiku` and the bare `claude` run at their normal window either way.
 
-A name no provider owns (`gpt-4o`) is rejected with 400 `invalid_request` before any process starts. A `claude-*` name the CLI itself rejects comes back as 404 `model_not_found`.
+A name no provider owns (`gpt-4o`) is rejected with 400 `invalid_request` before any process starts. A `claude-*` or `codex-*` name the CLI itself rejects comes back as 404 `model_not_found`.
 
 ### 2. Authentication
 
@@ -255,7 +255,7 @@ Known differences, left as they are:
 | Anthropic `temperature` on current models | accepted and ignored | The API refuses it on current models; no CLI has the flag, so refusing would only break callers that still send it |
 | Anthropic `max_tokens: 0` | a 400 | It is the API's cache pre-warm, and a CLI turn has no cache of the caller's to warm |
 | Anthropic thinking blocks | never sent | The answer comes back; the CLI's thinking stays in the CLI |
-| A streamed request for an unknown `claude-*` model | a 200 whose stream carries an `error` event | Any `claude-*` name passes to the CLI, the first to know it does not exist, after the stream opened. The API answers 404 before streaming; both SDKs raise either way |
+| A streamed request for an unknown `claude-*` or `codex-*` model | a 200 whose stream carries an `error` event | Any `claude-*` or `codex-*` name passes to the CLI, the first to know it does not exist, after the stream opened. The API answers 404 before streaming; both SDKs raise either way |
 | `GET /v1/models` with `anthropic-version` | the OpenAI shape | Not supported yet, nor `GET /v1/models/{id}` |
 
 `test/conformance/` closes the gap the SDK tests leave open, since their fixtures are ours: each

@@ -11,7 +11,7 @@ SheLLM is designed as an **internal service**. It is not intended to be exposed 
 ### Network Isolation
 
 - The service binds to `127.0.0.1` (loopback) in production — only accessible from the same host
-- **No TLS termination** is performed by SheLLM — this is the responsibility of the reverse proxy (if any)
+- **TLS**: optional native HTTPS (HTTP/1.1) is supported via `SHELLM_TLS_CERT` and `SHELLM_TLS_KEY`; in production behind a tunnel or reverse proxy, TLS (and HTTP/2, where needed) is typically terminated at the proxy
 - **Multi-client bearer token authentication** managed via the Admin API. Set `SHELLM_REQUIRE_AUTH=true` (default) to reject all requests when no API keys are configured. Network isolation remains the primary trust boundary in production; bearer tokens add defense-in-depth.
 - **Rate limiting**: Global + per-client sliding window (requests per minute). Prevents abuse even from trusted internal clients.
 - **Auth failure alerting**: A spike in auth failures above `SHELLM_AUTH_ALERT_THRESHOLD` per minute fires a webhook to `SHELLM_ALERT_WEBHOOK_URL` for incident response.
@@ -42,7 +42,7 @@ The SPA's own files (JS, CSS, images, the manifest and the worker) are served wi
 **Security headers:** The admin dashboard (`/admin/dashboard/*`) is served with restrictive headers:
 - `X-Frame-Options: DENY` — prevents clickjacking
 - `X-Content-Type-Options: nosniff` — prevents MIME sniffing
-- `Content-Security-Policy` — restricts script/style sources to self + CDNs (Tailwind, Alpine.js)
+- `Content-Security-Policy` — `default-src 'none'`; restricts scripts to `'self'`, Tailwind CSS (`cdn.tailwindcss.com`), and Alpine.js / Chart.js (`cdn.jsdelivr.net`), styles and fonts to `'self'` and Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`), images to `'self'` and `data:`, and `connect-src` to `'self'` and `https://api.github.com` (for the System page's release check)
 - `Referrer-Policy: no-referrer` — prevents URL leakage
 - `Cache-Control: no-store` — prevents caching of admin pages
 
@@ -83,10 +83,11 @@ Prompt text passes through sanitization before reaching a CLI subprocess. The re
 
 ### Subprocess Safety
 
-What a spawned CLI is prevented from doing — nothing the caller wrote in argv, no shell, an
-allowlisted environment, a per-request working directory, a timeout that kills the whole process
-group — is the floor table in [ADR-0011](docs/adr/0011-security-model.md), with the file that
-enforces each row. Two more:
+What a spawned CLI is prevented from doing — prompts on stdin and system prompts in a per-request
+file (only `--json-schema` for Claude and `claude-*`/`codex-*` model names reach `argv`, always as
+array-form `spawn` elements with no shell), an allowlisted environment, a per-request working
+directory, a timeout that kills the whole process group — is the floor table in
+[ADR-0011](docs/adr/0011-security-model.md), with the file that enforces each row. Two more:
 
 - `NO_COLOR=1` is injected, and ANSI escape codes and control characters are stripped from CLI output
 - With no input, stdin is `ignore`, so a CLI never hangs on an interactive prompt
@@ -165,7 +166,7 @@ authentication, the key store, or subprocess construction is treated as high sev
 ### Scope
 
 In scope: authentication and authorization bypass, command and prompt injection reaching a
-subprocess, key or token disclosure, SSRF through a provider gateway, and anything that exposes one
+subprocess, key or token disclosure, and anything that exposes one
 client's traffic to another.
 
 Out of scope: vulnerabilities in third-party dependencies (report those upstream), denial of

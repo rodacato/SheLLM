@@ -5,9 +5,20 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const TRACKED_ROOTS = ['src', 'test', 'scripts', 'config', 'docs', 'design', 'assets', 'site'];
-const CODE_EXT = /\.(js|mjs|sql|json|html|css|yaml|yml|webmanifest)$/;
+const CODE_EXT = /\.(js|mjs|sql|json|html|css|yaml|yml|webmanifest|sh|md)$/;
 
-const DEFAULT_DOCS = ['docs/guides/architecture.md'];
+const DEFAULT_DOCS = [
+  'README.md',
+  'SECURITY.md',
+  'AGENTS.md',
+  'CONTRIBUTING.md',
+  'docs/guides/architecture.md',
+  'docs/guides/deployment.md',
+  'docs/guides/releasing.md',
+  'docs/guides/usage.md',
+  'docs/guides/api-compatibility.md',
+  'design/README.md',
+];
 
 function read(file) {
   return fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -99,4 +110,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { check };
+module.exports = { check, DEFAULT_DOCS };

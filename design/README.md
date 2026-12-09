@@ -88,13 +88,10 @@ The admin is the only surface with a `.pen` flow. The public surface is not draw
 does exist: the landing page (`site/index.html`) and the hosted API reference
 (`site/api/index.html`) are hand-written and deployed by `.github/workflows/site-pages.yml`. They are
 reviewed as code, and the findings that pass produced are in the ledger in
-[`DECISIONS.md`](DECISIONS.md). `docs/index.html` is
-the one that was removed and never came back.
+[`DECISIONS.md`](DECISIONS.md).
 
-The Stitch exports kept locally under `docs/screens/` are legacy references, below code and
-production captures in the source-of-truth order. `models_…` describes a screen the product no
-longer has; `…_landing_page_…` describes a landing page the product replaced, so read it for
-intent and never as a target.
+Any local Stitch exports or legacy mockups (gitignored) sit below code and production captures in
+the source-of-truth order — read them for intent only, never as a target.
 
 **This table is present tense — it never carries history.** "Migrated on <date>, six
 components consolidated" belongs in that flow's `Log` frame, not here.
