@@ -207,7 +207,8 @@ router.post('/keys/:id/rotate', (req, res) => {
 
 // GET /admin/audit
 router.get('/audit', (req, res) => {
-  const limit = Math.min(parseInt(req.query.limit, 10) || 100, 500);
+  const requested = parseInt(req.query.limit, 10);
+  const limit = requested > 0 ? Math.min(requested, 500) : 100;
   const resource_id = req.query.resource_id ? parseInt(req.query.resource_id, 10) : null;
   const logs = getAuditLogs({ limit, resource_id });
   res.json({ logs });
