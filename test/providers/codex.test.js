@@ -30,10 +30,14 @@ const args = process.argv.slice(2);
 fs.writeFileSync(${JSON.stringify(path.join(fakeBin, 'codex.args.json'))}, JSON.stringify(args));
 fs.writeFileSync(${JSON.stringify(path.join(fakeBin, 'codex.stdin'))}, args.at(-1) === '-' ? fs.readFileSync(0, 'utf8') : '');
 const model = args[args.indexOf('-m') + 1];
-const file = model === 'over-quota' ? 'exec-json-usage-limit.constructed.jsonl'
+const file = model.startsWith('over-quota') ? 'exec-json-usage-limit.constructed.jsonl'
   : model === 'no-such-model' ? 'exec-json-unknown-model.jsonl'
   : 'exec-json.jsonl';
-process.stdout.write(fs.readFileSync(${JSON.stringify(FIXTURES)} + '/' + file, 'utf8'));
+const transcript = fs.readFileSync(${JSON.stringify(FIXTURES)} + '/' + file, 'utf8');
+// Unterminated: only turn.failed reports the failure, and it is the last line with no newline.
+process.stdout.write(model.endsWith('-unterminated')
+  ? transcript.split('\\n').filter((line) => !line.startsWith('{"type":"error"')).join('\\n').trimEnd()
+  : transcript);
 process.exit(file === 'exec-json-unknown-model.jsonl' ? 1 : 0);
 `, { mode: 0o755 });
 
@@ -123,6 +127,12 @@ process.exit(file === 'exec-json-unknown-model.jsonl' ? 1 : 0);
   it('surfaces a usage limit on the streaming path too', async () => {
     await assert.rejects(async () => {
       for await (const _event of codex.chatStream({ prompt: 'ping', model: 'codex-over-quota' })) { /* drain */ }
+    }, (err) => err.status === 429);
+  });
+
+  it('reads the last event even when the output does not end in a newline', async () => {
+    await assert.rejects(async () => {
+      for await (const _event of codex.chatStream({ prompt: 'ping', model: 'codex-over-quota-unterminated' })) { /* drain */ }
     }, (err) => err.status === 429);
   });
 });
