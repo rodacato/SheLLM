@@ -165,6 +165,23 @@ describe('admin /admin/keys', () => {
     }
   });
 
+  it('GET /admin/audit treats a limit below 1 as the default, not as unlimited', async () => {
+    const { insertAuditLog } = require('../../src/db');
+    for (let i = 0; i < 101; i++) insertAuditLog({ action: 'updated', resource: 'key', resource_id: 1 });
+
+    for (const limit of ['-5', '0']) {
+      const res = await request(app)
+        .get(`/admin/audit?limit=${limit}`)
+        .set('Authorization', `Basic ${adminCreds}`);
+      assert.strictEqual(res.status, 200);
+      assert.ok(res.body.logs.length <= 100, `limit=${limit} returned ${res.body.logs.length}`);
+    }
+    const one = await request(app)
+      .get('/admin/audit?limit=1')
+      .set('Authorization', `Basic ${adminCreds}`);
+    assert.strictEqual(one.body.logs.length, 1);
+  });
+
   it('POST /admin/keys/:id/rotate returns new key', async () => {
     // Re-activate and get id
     const list = await request(app)
