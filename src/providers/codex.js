@@ -215,24 +215,28 @@ async function* chatStream({ prompt, parts, system, response_format, model, effo
   let failure = null;
   try {
     let pending = '';
+    function* eventsOf(lines) {
+      for (const line of lines) {
+        const event = parseLine(line);
+        if (!event) continue;
+        failure = failure || failureFrom(event, model);
+        if (event.type === 'item.completed' && event.item?.type === 'agent_message' && event.item.text) {
+          yield { type: 'delta', content: stripNonPrintable(event.item.text) };
+        }
+        if (event.type === 'turn.completed' && event.usage) {
+          yield { type: 'usage', usage: usageFrom(event), cost_usd: null, metrics: { upstream_model: cliModel(model) } };
+        }
+      }
+    }
     try {
       for await (const chunk of executeStream('codex', args, { env: CODEX_ENV, signal, files, input })) {
         if (chunk.type !== 'chunk') continue;
         pending += chunk.data;
         const lines = pending.split('\n');
         pending = lines.pop();
-        for (const line of lines) {
-          const event = parseLine(line);
-          if (!event) continue;
-          failure = failure || failureFrom(event, model);
-          if (event.type === 'item.completed' && event.item?.type === 'agent_message' && event.item.text) {
-            yield { type: 'delta', content: stripNonPrintable(event.item.text) };
-          }
-          if (event.type === 'turn.completed' && event.usage) {
-            yield { type: 'usage', usage: usageFrom(event), cost_usd: null, metrics: { upstream_model: cliModel(model) } };
-          }
-        }
+        yield* eventsOf(lines);
       }
+      yield* eventsOf([pending]);
     } catch (err) {
       throw failure || toProviderError(err, model);
     }
