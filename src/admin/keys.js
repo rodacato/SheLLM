@@ -135,18 +135,23 @@ router.patch('/keys/:id', (req, res) => {
   const fieldError = validateOrigins(origins) || validateSpendLimit(spend_limit_usd);
   if (fieldError) return sendError(res, fieldError, req.requestId);
 
+  const fields = {
+    name: name?.trim(),
+    rpm,
+    models,
+    origins,
+    spend_limit_usd,
+    active,
+    expires_at,
+    description: description !== undefined ? (description?.trim() || null) : undefined,
+  };
+  if (Object.values(fields).every((value) => value === undefined)) {
+    return sendError(res, invalidRequest('Nothing to update: send at least one field to change'), req.requestId);
+  }
+
   let updated;
   try {
-    updated = updateClient(id, {
-      name: name?.trim(),
-      rpm,
-      models,
-      origins,
-      spend_limit_usd,
-      active,
-      expires_at,
-      description: description !== undefined ? (description?.trim() || null) : undefined,
-    });
+    updated = updateClient(id, fields);
   } catch (err) {
     if (err.message && err.message.includes('UNIQUE')) {
       return sendError(res, invalidRequest(`Client name "${name.trim()}" already exists`), req.requestId);
