@@ -150,6 +150,7 @@ function execute(command, args, { timeout = getTimeoutMs(), env, signal, files, 
 
   return new Promise((resolve, reject) => {
     let settled = false;
+    let pendingError = null;
     const startTime = Date.now();
     let stdout = '';
     let stderr = '';
@@ -176,11 +177,12 @@ function execute(command, args, { timeout = getTimeoutMs(), env, signal, files, 
     });
 
     const onAbort = () => {
-      if (settled) return;
+      if (settled || pendingError) return;
       clearTimeout(timer);
+      pendingError = abortError(signal.reason);
+      // Wait for 'close' before rejecting so callers holding locks or queue slots
+      // (e.g. Codex's OAuth mutex, ADR-0011) never release while the child is still alive.
       killer.terminate();
-      settled = true;
-      reject(abortError(signal.reason));
     };
 
     if (signal) {
@@ -188,17 +190,16 @@ function execute(command, args, { timeout = getTimeoutMs(), env, signal, files, 
     }
 
     const timer = setTimeout(() => {
-      if (settled) return;
+      if (settled || pendingError) return;
       if (signal) signal.removeEventListener('abort', onAbort);
-      killer.terminate();
-      settled = true;
-      reject({
+      pendingError = {
         code: null,
         stdout,
         stderr: `Process killed after ${timeout}ms`,
         duration_ms: Date.now() - startTime,
         timeout: true,
-      });
+      };
+      killer.terminate();
     }, timeout);
 
     proc.on('close', (code) => {
@@ -207,6 +208,14 @@ function execute(command, args, { timeout = getTimeoutMs(), env, signal, files, 
       killer.onClose();
       if (settled) return;
       settled = true;
+      if (pendingError) {
+        if (pendingError.timeout) {
+          pendingError.stdout = stdout;
+          pendingError.duration_ms = Date.now() - startTime;
+        }
+        reject(pendingError);
+        return;
+      }
       const duration_ms = Date.now() - startTime;
       if (code === 0 && _stdoutTruncated) {
         reject({ code, stdout, stderr: `the CLI's output passed the ${MAX_OUTPUT / 1024 / 1024} MB cap and was cut, so it is not returned; ask for a shorter answer or stream it`, duration_ms, timeout: false, truncated: true });
@@ -223,6 +232,10 @@ function execute(command, args, { timeout = getTimeoutMs(), env, signal, files, 
       killer.disarm();
       if (settled) return;
       settled = true;
+      if (pendingError) {
+        reject(pendingError);
+        return;
+      }
       reject({
         code: -1,
         stdout: '',

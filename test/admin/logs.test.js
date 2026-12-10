@@ -248,7 +248,15 @@ describe('admin /admin/logs', () => {
   });
 
   it('refuses a filter it cannot read instead of answering with nothing or everything', async () => {
-    for (const query of ['from=garbage', 'to=garbage', 'status=abc', 'status=5x']) {
+    for (const query of [
+      'from=garbage',
+      'to=garbage',
+      'status=abc',
+      'status=5x',
+      'provider=claude&provider=codex',
+      'status=200&status=500',
+      'from=2026-01-01&from=2026-01-02',
+    ]) {
       for (const route of ['/admin/logs', '/admin/logs/export']) {
         const res = await request(app).get(`${route}?${query}`).set('Authorization', `Basic ${adminCreds}`);
         assert.strictEqual(res.status, 400, `${route}?${query}`);

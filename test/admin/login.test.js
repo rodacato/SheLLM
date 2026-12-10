@@ -206,6 +206,42 @@ describe('admin login', () => {
     assert.match(htmlRes.text, /<p class="error" role="alert">Invalid credentials<\/p>/);
   });
 
+  it('rejects non-string credentials with 401 and counts them toward rate limiting', async () => {
+    const nullPass = await request(app).post('/admin/login')
+      .set('Accept', 'application/json')
+      .send({ username: 'admin', password: null });
+    assert.strictEqual(nullPass.status, 401);
+    assert.strictEqual(nullPass.body.error, 'auth_required');
+    assert.strictEqual(cookieFrom(nullPass), undefined);
+
+    const arrayUser = await request(app).post('/admin/login')
+      .set('Accept', 'application/json')
+      .send({ username: ['a', 'b'], password: 123 });
+    assert.strictEqual(arrayUser.status, 401);
+    assert.strictEqual(arrayUser.body.error, 'auth_required');
+
+    // Duplicate urlencoded fields arrive as arrays and must still render 401 HTML cleanly
+    const dupForm = await request(app).post('/admin/login')
+      .set('Content-Type', 'application/x-www-form-urlencoded')
+      .set('Accept', 'text/html')
+      .send('username=a&username=b&password=x&password=y');
+    assert.strictEqual(dupForm.status, 401);
+    assert.match(dupForm.text, /Invalid credentials/);
+
+    // 3 non-string failures above + 2 more = 5, so the 6th hits 429 rate_limited
+    for (let i = 0; i < 2; i++) {
+      const res = await request(app).post('/admin/login')
+        .set('Accept', 'application/json')
+        .send({ username: 'admin', password: null });
+      assert.strictEqual(res.status, 401);
+    }
+    const blocked = await request(app).post('/admin/login')
+      .set('Accept', 'application/json')
+      .send({ username: 'admin', password: null });
+    assert.strictEqual(blocked.status, 429);
+    assert.strictEqual(blocked.body.error, 'rate_limited');
+  });
+
   it('keeps the username after a refusal and puts the cursor on the password', async () => {
     const res = await request(app).post('/admin/login').type('form')
       .set('Accept', 'text/html')

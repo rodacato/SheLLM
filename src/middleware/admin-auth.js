@@ -99,6 +99,7 @@ function loadCredentials() {
 }
 
 function matches(provided, expected) {
+  if (typeof provided !== 'string' || typeof expected !== 'string') return false;
   const providedBuf = Buffer.from(provided);
   const expectedBuf = Buffer.from(expected);
   return providedBuf.length === expectedBuf.length && timingSafeEqual(providedBuf, expectedBuf);

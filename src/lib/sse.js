@@ -27,7 +27,11 @@ function announceQueued(res, position, intervalMs = 3000) {
   const timer = setInterval(() => {
     if (!res.writableEnded) sendSSEComment(res, `queued position=${position} waiting_ms=${Date.now() - startedAt}`);
   }, intervalMs);
-  const stop = () => clearInterval(timer);
+  timer.unref?.();
+  const stop = () => {
+    clearInterval(timer);
+    if (typeof res.removeListener === 'function') res.removeListener('close', stop);
+  };
   if (typeof res.on === 'function') res.on('close', stop);
   return stop;
 }
@@ -40,7 +44,11 @@ function keepAlive(res, intervalMs = KEEPALIVE_MS) {
   const timer = setInterval(() => {
     if (!res.writableEnded) sendSSEComment(res, 'keepalive');
   }, intervalMs);
-  const stop = () => clearInterval(timer);
+  timer.unref?.();
+  const stop = () => {
+    clearInterval(timer);
+    if (typeof res.removeListener === 'function') res.removeListener('close', stop);
+  };
   if (typeof res.on === 'function') res.on('close', stop);
   return stop;
 }

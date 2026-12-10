@@ -109,7 +109,7 @@ describe('logging middleware', () => {
     assert.strictEqual(mockInfo.mock.calls[0].arguments[0].client, 'myapp');
   });
 
-  it('records an aborted stream when close fires without writableFinished', () => {
+  it('records an aborted stream as 499 client_aborted at warn level when close fires without writableFinished', () => {
     const req = { method: 'POST', url: '/v1/chat/completions', requestId: 'req-abort', clientName: 'stream-client' };
     const res = new EventEmitter();
     res.statusCode = 200;
@@ -118,10 +118,13 @@ describe('logging middleware', () => {
     requestLogger(req, res, mock.fn());
     res.emit('close');
 
-    assert.strictEqual(mockInfo.mock.callCount(), 1);
-    const entry = mockInfo.mock.calls[0].arguments[0];
+    assert.strictEqual(mockInfo.mock.callCount(), 0);
+    assert.strictEqual(mockWarn.mock.callCount(), 1);
+    const entry = mockWarn.mock.calls[0].arguments[0];
     assert.strictEqual(entry.request_id, 'req-abort');
     assert.strictEqual(entry.provider, 'claude');
+    assert.strictEqual(entry.status, 499);
+    assert.strictEqual(res.locals.error_code, 'client_aborted');
   });
 
   it('never double-logs when both finish and close fire', () => {
@@ -135,6 +138,7 @@ describe('logging middleware', () => {
     res.emit('close');
 
     assert.strictEqual(mockInfo.mock.callCount(), 1);
+    assert.strictEqual(mockWarn.mock.callCount(), 0);
   });
 
   it('never double-logs when close fires before finish', () => {
@@ -147,6 +151,9 @@ describe('logging middleware', () => {
     res.emit('close');
     res.emit('finish');
 
-    assert.strictEqual(mockInfo.mock.callCount(), 1);
+    assert.strictEqual(mockWarn.mock.callCount(), 1);
+    assert.strictEqual(mockInfo.mock.callCount(), 0);
+    assert.strictEqual(mockWarn.mock.calls[0].arguments[0].status, 499);
+    assert.strictEqual(res.locals.error_code, 'client_aborted');
   });
 });

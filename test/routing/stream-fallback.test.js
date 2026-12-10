@@ -2,6 +2,7 @@
 
 const { describe, it, mock, before, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
+const EventEmitter = require('node:events');
 const path = require('node:path');
 
 function claudeDelta(text) {
@@ -30,8 +31,10 @@ function codexLines(text) {
 describe('routeStream fallback and lifecycle', () => {
   let routeStream;
   let engines;
+  let messagesHandler;
   let cb;
   let claudeMode = 'ok';
+  let codexMode = 'ok';
   let claudeAuth = true;
   let codexAuth = true;
   let executeMock;
@@ -71,6 +74,22 @@ describe('routeStream fallback and lifecycle', () => {
           err.stderr = 'mid-stream boom';
           throw err;
         }
+        if (claudeMode === 'usage_then_fail') {
+          yield {
+            type: 'chunk',
+            data: `${JSON.stringify({
+              type: 'result',
+              result: '',
+              total_cost_usd: 0.999,
+              duration_api_ms: 777,
+              usage: { input_tokens: 9999, output_tokens: 8888 },
+            })}\n`,
+          };
+          const err = new Error('claude failed after emitting usage');
+          err.code = 1;
+          err.stderr = 'usage then boom';
+          throw err;
+        }
         if (claudeMode === 'client_error') {
           const err = new Error('prompt too long');
           err.stdout = JSON.stringify({ type: 'result', is_error: true, terminal_reason: 'prompt_too_long', result: 'too long' });
@@ -79,6 +98,18 @@ describe('routeStream fallback and lifecycle', () => {
         }
         yield { type: 'chunk', data: claudeDelta('hello from claude') };
         yield { type: 'chunk', data: claudeResult('hello from claude') };
+        yield { type: 'done', stderr: '' };
+        return;
+      }
+
+      if (codexMode === 'fail_before_chunk') {
+        const err = new Error('codex also failed');
+        err.code = 1;
+        err.stderr = 'codex boom';
+        throw err;
+      }
+      if (codexMode === 'no_usage') {
+        yield { type: 'chunk', data: `${JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'codex no usage' } })}\n` };
         yield { type: 'done', stderr: '' };
         return;
       }
@@ -122,11 +153,13 @@ describe('routeStream fallback and lifecycle', () => {
     }
 
     ({ routeStream, engines } = require('../../src/routing'));
+    ({ messagesHandler } = require('../../src/api/v1/messages'));
     cb = require('../../src/infra/circuit-breaker');
   });
 
   beforeEach(() => {
     claudeMode = 'ok';
+    codexMode = 'ok';
     claudeAuth = true;
     codexAuth = true;
     cb.resetCircuit('claude');
@@ -145,13 +178,13 @@ describe('routeStream fallback and lifecycle', () => {
     claudeMode = 'fail_before_chunk';
     const deltas = [];
     const switched = [];
-    let streamStarts = 0;
+    const started = [];
 
     const result = await routeStream({
       model: 'claude-sonnet',
       prompt: 'hello',
       allowFallback: true,
-      onStreamStart: () => { streamStarts++; },
+      onStreamStart: (info) => started.push(info),
       onProvider: (info) => switched.push(info),
       onDelta: (text) => deltas.push(text),
     });
@@ -160,9 +193,98 @@ describe('routeStream fallback and lifecycle', () => {
     assert.strictEqual(result.model, 'codex');
     assert.strictEqual(result.original_provider, 'claude');
     assert.deepStrictEqual(deltas, ['fallback from codex']);
-    assert.strictEqual(streamStarts, 1, 'initial stream envelope must only be emitted once');
+    assert.deepStrictEqual(started, [{ provider: 'codex', model: 'codex' }], 'onStreamStart must receive the winning fallback provider/model');
     assert.deepStrictEqual(switched, [{ provider: 'codex', model: 'codex', original_provider: 'claude' }]);
     assert.strictEqual(cb.getCircuitState('claude').failures, 1);
+  });
+
+  it('never calls onStreamStart when every candidate fails before emitting a delta', async () => {
+    claudeMode = 'fail_before_chunk';
+    codexMode = 'fail_before_chunk';
+    let streamStarts = 0;
+
+    await assert.rejects(
+      () => routeStream({
+        model: 'claude-sonnet',
+        prompt: 'hello',
+        allowFallback: true,
+        onStreamStart: () => { streamStarts++; },
+      }),
+      (err) => err.status === 503 && err.code === 'provider_unavailable',
+    );
+
+    assert.strictEqual(streamStarts, 0, 'must not open stream envelope if no candidate emitted content');
+  });
+
+  it('clears stale usage, cost, and metrics from a failed primary before running fallback', async () => {
+    claudeMode = 'usage_then_fail';
+    codexMode = 'no_usage';
+    const deltas = [];
+
+    const result = await routeStream({
+      model: 'claude-sonnet',
+      prompt: 'hello',
+      allowFallback: true,
+      onDelta: (text) => deltas.push(text),
+    });
+
+    assert.strictEqual(result.provider, 'codex');
+    assert.deepStrictEqual(deltas, ['codex no usage']);
+    assert.strictEqual(result.usage, undefined, 'failed primary usage must not leak into fallback result');
+    assert.strictEqual(result.cost_usd, undefined, 'failed primary cost_usd must not leak into fallback result');
+    assert.strictEqual(result.metrics, undefined, 'failed primary metrics must not leak into fallback result');
+
+    // Also verify when fallback reports its own usage, only fallback usage is returned
+    cb.resetCircuit('claude');
+    cb.resetCircuit('codex');
+    claudeMode = 'usage_then_fail';
+    codexMode = 'ok';
+    const resultWithUsage = await routeStream({
+      model: 'claude-sonnet',
+      prompt: 'hello',
+      allowFallback: true,
+    });
+    assert.strictEqual(resultWithUsage.provider, 'codex');
+    assert.strictEqual(resultWithUsage.cost_usd, null);
+    assert.strictEqual(resultWithUsage.usage.input_tokens, 15);
+    assert.strictEqual(resultWithUsage.usage.output_tokens, 4);
+    assert.strictEqual(resultWithUsage.metrics.api_ms, undefined);
+  });
+
+  it('Anthropic streaming fallback emits message_start with the winning model and clears stale res.locals', async () => {
+    claudeMode = 'usage_then_fail';
+    codexMode = 'no_usage';
+
+    const res = new EventEmitter();
+    res.headers = {};
+    res.locals = {};
+    res.written = [];
+    res.statusCode = 200;
+    res.writableEnded = false;
+    res.writableFinished = false;
+    res.set = (k, v) => { res.headers[k.toLowerCase()] = v; };
+    res.get = (k) => res.headers[k.toLowerCase()];
+    res.flushHeaders = () => {};
+    res.write = (chunk) => { res.written.push(chunk); return true; };
+    res.end = () => { res.writableEnded = true; res.writableFinished = true; res.emit('finish'); };
+
+    await messagesHandler({
+      requestId: 'fallback-anthropic',
+      path: '/v1/messages',
+      headers: {},
+      body: { model: 'claude-sonnet', max_tokens: 64, stream: true, messages: [{ role: 'user', content: 'hi' }] },
+    }, res);
+
+    const output = res.written.join('');
+    const startMatch = output.match(/event: message_start\ndata: (.+)\n\n/);
+    assert.ok(startMatch, 'message_start must be emitted');
+    const startPayload = JSON.parse(startMatch[1]);
+    assert.strictEqual(startPayload.message.model, 'codex', 'message_start must name the winning fallback model');
+    assert.strictEqual(res.locals.provider, 'codex');
+    assert.strictEqual(res.locals.usage, null, 'stale usage from failed primary must be cleared');
+    assert.strictEqual(res.locals.cost_usd, null, 'stale cost_usd from failed primary must be cleared');
+    assert.strictEqual(res.locals.metrics, null, 'stale metrics from failed primary must be cleared');
+    assert.strictEqual(res.locals.cost_estimate_usd, null, 'stale cost_estimate_usd from failed primary must be cleared');
   });
 
   it('never falls back mid-stream once a delta chunk has been emitted', async () => {

@@ -124,7 +124,9 @@ router.post('/login', urlencoded({ extended: false, limit: '4kb' }), (req, res) 
 
   const ip = req.ip || req.socket?.remoteAddress || 'unknown';
   const retryAfter = isRateLimited(ip);
-  const { username = '', password = '', next } = req.body || {};
+  const body = req.body || {};
+  const username = typeof body.username === 'string' ? body.username : '';
+  const { password = '', next } = body;
 
   if (retryAfter > 0) {
     logger.warn({ event: 'admin_auth_blocked', ip, reason: 'rate_limited' });
