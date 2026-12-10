@@ -108,4 +108,45 @@ describe('logging middleware', () => {
 
     assert.strictEqual(mockInfo.mock.calls[0].arguments[0].client, 'myapp');
   });
+
+  it('records an aborted stream when close fires without writableFinished', () => {
+    const req = { method: 'POST', url: '/v1/chat/completions', requestId: 'req-abort', clientName: 'stream-client' };
+    const res = new EventEmitter();
+    res.statusCode = 200;
+    res.writableFinished = false;
+    res.locals = { provider: 'claude', model: 'claude', streamed: 1 };
+    requestLogger(req, res, mock.fn());
+    res.emit('close');
+
+    assert.strictEqual(mockInfo.mock.callCount(), 1);
+    const entry = mockInfo.mock.calls[0].arguments[0];
+    assert.strictEqual(entry.request_id, 'req-abort');
+    assert.strictEqual(entry.provider, 'claude');
+  });
+
+  it('never double-logs when both finish and close fire', () => {
+    const req = { method: 'POST', url: '/v1/chat/completions', requestId: 'req-both', clientName: 'app' };
+    const res = new EventEmitter();
+    res.statusCode = 200;
+    res.writableFinished = true;
+    res.locals = { provider: 'claude', model: 'claude' };
+    requestLogger(req, res, mock.fn());
+    res.emit('finish');
+    res.emit('close');
+
+    assert.strictEqual(mockInfo.mock.callCount(), 1);
+  });
+
+  it('never double-logs when close fires before finish', () => {
+    const req = { method: 'POST', url: '/v1/chat/completions', requestId: 'req-order', clientName: 'app' };
+    const res = new EventEmitter();
+    res.statusCode = 200;
+    res.writableFinished = false;
+    res.locals = { provider: 'claude', model: 'claude', streamed: 1 };
+    requestLogger(req, res, mock.fn());
+    res.emit('close');
+    res.emit('finish');
+
+    assert.strictEqual(mockInfo.mock.callCount(), 1);
+  });
 });

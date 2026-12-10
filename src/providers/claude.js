@@ -293,9 +293,9 @@ function hasStructuredOutput(stdout) {
   return resultOf(stdout)?.structured_output !== undefined;
 }
 
-async function chat({ prompt, parts, system, response_format, model, effort, longContext }) {
+async function chat({ prompt, parts, system, response_format, model, effort, longContext, signal }) {
   const params = { prompt, parts, system, response_format, model, effort, longContext };
-  const result = await execute('claude', buildArgs(params), { env: CLAUDE_ENV, input: buildInput(params), files: buildFiles(params) })
+  const result = await execute('claude', buildArgs(params), { env: CLAUDE_ENV, signal, input: buildInput(params), files: buildFiles(params) })
     .catch((err) => { throw toProviderError(err, model); });
   if (wantsSchema(response_format) && !hasStructuredOutput(result.stdout)) throw noStructuredOutput();
   return parseOutput(result.stdout, result.stderr);

@@ -1,6 +1,7 @@
 'use strict';
 
 const { invalidRequest, unsupportedParameter } = require('../../errors');
+const { isPlainObject } = require('./dispatch');
 
 // Nothing downstream reads tools: silently dropping them hands the caller prose where its code
 // waits for a tool call. An empty list declares nothing, so it passes.
@@ -20,8 +21,6 @@ function refuseFunctionCalling(body, { toolFields, choiceFields, forcesCall }) {
   }
   return null;
 }
-
-const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 function refuseOpenAITools(body) {
   return refuseFunctionCalling(body, {

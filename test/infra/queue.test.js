@@ -113,4 +113,73 @@ describe('RequestQueue microtask handoff', () => {
     assert.ok(maxActive <= 2, `expected maxActive <= 2, got ${maxActive}`);
     assert.strictEqual(queue.active, 0);
   });
+
+  it('rejects immediately with AbortError when signal is already aborted', async () => {
+    const queue = new RequestQueue();
+    const ac = new AbortController();
+    ac.abort('client gone');
+
+    let called = false;
+    await assert.rejects(
+      () => queue.enqueue(() => { called = true; }, { signal: ac.signal }),
+      (err) => err.name === 'AbortError' && /client gone/.test(err.message),
+    );
+    assert.strictEqual(called, false);
+    assert.strictEqual(queue.active, 0);
+    assert.strictEqual(queue.pending.length, 0);
+  });
+
+  it('removes a pending job immediately on abort without running it or stalling later jobs', async () => {
+    const queue = new RequestQueue();
+    const blocker = deferred();
+    const ac = new AbortController();
+    const ran = [];
+
+    const first = queue.enqueue(async () => {
+      ran.push('first');
+      await blocker.promise;
+    }, { request_id: 'first' });
+
+    const aborted = queue.enqueue(async () => {
+      ran.push('aborted');
+    }, { request_id: 'aborted' }, { signal: ac.signal });
+
+    const third = queue.enqueue(async () => {
+      ran.push('third');
+      return 'ok';
+    }, { request_id: 'third' });
+
+    assert.strictEqual(queue.pending.length, 2);
+
+    ac.abort();
+    await assert.rejects(() => aborted, (err) => err.name === 'AbortError');
+    assert.strictEqual(queue.pending.length, 1, 'aborted entry must leave pending immediately');
+    assert.strictEqual(queue.inFlight.some((j) => j.request_id === 'aborted'), false);
+
+    blocker.resolve();
+    const [, thirdResult] = await Promise.all([first, third]);
+    assert.strictEqual(thirdResult, 'ok');
+    assert.deepStrictEqual(ran, ['first', 'third']);
+    assert.strictEqual(queue.active, 0);
+    assert.strictEqual(queue.pending.length, 0);
+  });
+
+  it('accepts { signal } as the second argument without leaking signal into inFlight', async () => {
+    const queue = new RequestQueue();
+    const blocker = deferred();
+    const ac = new AbortController();
+
+    const first = queue.enqueue(() => blocker.promise);
+    const second = queue.enqueue(() => 'never', { signal: ac.signal });
+
+    assert.strictEqual(queue.pending.length, 1);
+    assert.strictEqual(queue.inFlight[1].signal, undefined);
+
+    ac.abort();
+    await assert.rejects(() => second, (err) => err.name === 'AbortError');
+    assert.strictEqual(queue.pending.length, 0);
+
+    blocker.resolve();
+    await first;
+  });
 });

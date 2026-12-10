@@ -8,7 +8,7 @@ const config = require('../config');
 
 const FALLBACK_ORDER_ENV = config.get('SHELLM_FALLBACK_ORDER');
 
-async function routeWithFallback({ model, prompt, parts, system, max_tokens, temperature, top_p, response_format, effort, longContext, request_id, allowedModels, job }) {
+function buildCandidates(model, allowedModels) {
   const primary = resolveProvider(model);
   if (!primary) {
     throw invalidRequest(`Unknown provider: ${model}`);
@@ -36,8 +36,20 @@ async function routeWithFallback({ model, prompt, parts, system, max_tokens, tem
     }
   }
 
+  return { primary, candidates };
+}
+
+async function routeWithFallback({ model, prompt, parts, system, max_tokens, temperature, top_p, response_format, effort, longContext, request_id, allowedModels, job, signal }) {
+  const { primary, candidates } = buildCandidates(model, allowedModels);
+
   const errors = [];
   for (const candidate of candidates) {
+    if (signal?.aborted) {
+      const err = new Error('Request aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
+
     const reason = checkProviderAvailability(candidate);
     if (reason) {
       logger.debug({ event: 'fallback_skip', provider: candidate.name, reason });
@@ -51,9 +63,9 @@ async function routeWithFallback({ model, prompt, parts, system, max_tokens, tem
     try {
       const result = await queue.enqueue(({ queued_ms, position }) => {
         const cliStart = Date.now();
-        return candidate.chat({ prompt, parts, system, max_tokens, temperature, top_p, response_format, effort, longContext, model: candidateModel })
+        return candidate.chat({ prompt, parts, system, max_tokens, temperature, top_p, response_format, effort, longContext, model: candidateModel, signal })
           .then((r) => ({ ...r, queued_ms, queue_position: position, cli_ms: Date.now() - cliStart }), (err) => { throw blame(err, candidate.name, Date.now() - cliStart); });
-      }, { ...job, provider: candidate.name, model: candidateModel || candidate.name });
+      }, { ...job, provider: candidate.name, model: candidateModel || candidate.name }, { signal });
       recordSuccess(candidate.name);
 
       const isFallback = candidate.name !== primary.name;
@@ -76,11 +88,15 @@ async function routeWithFallback({ model, prompt, parts, system, max_tokens, tem
         ...(isFallback && { original_provider: primary.name }),
       };
     } catch (err) {
-      // An answer past the output cap would be just as long on the next provider.
-      const notTheProvider = isClientError(err) || err.truncated;
+      // An answer past the output cap would be just as long on the next provider; an aborted
+      // client is not a provider fault either.
+      const aborted = Boolean(signal?.aborted || err?.name === 'AbortError');
+      const notTheProvider = aborted || isClientError(err) || Boolean(err?.truncated);
       if (!notTheProvider) recordFailure(candidate.name, err);
       errors.push({ provider: candidate.name, error: err.message || err.stderr });
-      logger.warn({ event: 'fallback_attempt', provider: candidate.name, error: err.message || err.stderr, request_id });
+      if (!aborted) {
+        logger.warn({ event: 'fallback_attempt', provider: candidate.name, error: err.message || err.stderr, request_id });
+      }
 
       if (notTheProvider) {
         throw err;
@@ -122,4 +138,4 @@ function listProviders({ includeDisabled = true } = {}) {
   }
 }
 
-module.exports = { routeWithFallback, listProviders };
+module.exports = { buildCandidates, routeWithFallback, listProviders };

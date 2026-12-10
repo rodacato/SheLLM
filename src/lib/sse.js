@@ -23,11 +23,13 @@ function sendSSEComment(res, text) {
 // wire formats ignore a comment line, so this is shared.
 function announceQueued(res, position, intervalMs = 3000) {
   const startedAt = Date.now();
-  sendSSEComment(res, `queued position=${position}`);
+  if (!res.writableEnded) sendSSEComment(res, `queued position=${position}`);
   const timer = setInterval(() => {
-    sendSSEComment(res, `queued position=${position} waiting_ms=${Date.now() - startedAt}`);
+    if (!res.writableEnded) sendSSEComment(res, `queued position=${position} waiting_ms=${Date.now() - startedAt}`);
   }, intervalMs);
-  return () => clearInterval(timer);
+  const stop = () => clearInterval(timer);
+  if (typeof res.on === 'function') res.on('close', stop);
+  return stop;
 }
 
 // Once a request leaves the queue nothing is written until the first token, and a model that

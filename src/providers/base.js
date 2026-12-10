@@ -47,6 +47,63 @@ function createWorkdir(files = {}) {
   return workdir;
 }
 
+const activeChildren = new Set();
+
+function killActiveChildren(sig = 'SIGTERM') {
+  for (const proc of activeChildren) {
+    if (proc.pid) {
+      try { process.kill(-proc.pid, sig); } catch { /* already exited */ }
+    }
+  }
+}
+
+function abortError(reason) {
+  const message = reason instanceof Error ? reason.message : (typeof reason === 'string' ? reason : 'Request aborted');
+  const err = new Error(message);
+  err.name = 'AbortError';
+  err.aborted = true;
+  return err;
+}
+
+// Graceful termination of a detached process group: SIGTERM first, escalating to SIGKILL after 5s.
+// When the child closes while the escalation timer is armed, sweep any remaining grandchildren immediately.
+function createGroupKiller(proc) {
+  let killTimer = null;
+
+  function killGroup(sig) {
+    if (!proc.pid) return;
+    try { process.kill(-proc.pid, sig); } catch { /* already exited */ }
+  }
+
+  function terminate() {
+    killGroup('SIGTERM');
+    if (killTimer === null) {
+      killTimer = setTimeout(() => {
+        killTimer = null;
+        killGroup('SIGKILL');
+      }, 5000);
+      killTimer.unref();
+    }
+  }
+
+  function onClose() {
+    if (killTimer !== null) {
+      clearTimeout(killTimer);
+      killTimer = null;
+      killGroup('SIGKILL');
+    }
+  }
+
+  function disarm() {
+    if (killTimer !== null) {
+      clearTimeout(killTimer);
+      killTimer = null;
+    }
+  }
+
+  return { terminate, onClose, disarm };
+}
+
 // A CLI started inside the SheLLM checkout loads its CLAUDE.md and settings and can read .env.
 // Node emits 'close' after 'error' too, so a CLI that never started still loses its directory.
 function spawnInWorkdir(command, args, env, { files, input } = {}) {
@@ -63,6 +120,10 @@ function spawnInWorkdir(command, args, env, { files, input } = {}) {
     fs.rmSync(workdir, { recursive: true, force: true });
     throw err;
   }
+  activeChildren.add(proc);
+  const untrack = () => activeChildren.delete(proc);
+  proc.on('close', untrack);
+  proc.on('error', untrack);
   // Decoding each pipe read on its own turned a multi-byte character split across two reads into
   // two U+FFFD; a streaming decoder holds the partial bytes until the rest arrives.
   proc.stdout.setEncoding('utf8');
@@ -80,8 +141,13 @@ function spawnInWorkdir(command, args, env, { files, input } = {}) {
  * Execute a CLI command as a subprocess with timeout.
  * Stdin is ignored to prevent hanging on interactive prompts, unless `input` is given: then it
  * is written in full and closed.
+ * Accepts an optional AbortSignal for client disconnect cleanup.
  */
-function execute(command, args, { timeout = getTimeoutMs(), env, files, input } = {}) {
+function execute(command, args, { timeout = getTimeoutMs(), env, signal, files, input } = {}) {
+  if (signal?.aborted) {
+    return Promise.reject(abortError(signal.reason));
+  }
+
   return new Promise((resolve, reject) => {
     let settled = false;
     const startTime = Date.now();
@@ -91,11 +157,7 @@ function execute(command, args, { timeout = getTimeoutMs(), env, files, input } 
     let _stderrTruncated = false;
 
     const proc = spawnInWorkdir(command, args, env, { files, input });
-
-    // Helper: kill entire process group (handles grandchild processes)
-    function killGroup(signal) {
-      try { process.kill(-proc.pid, signal); } catch { /* already exited */ }
-    }
+    const killer = createGroupKiller(proc);
 
     proc.stdout.on('data', (chunk) => {
       if (stdout.length < MAX_OUTPUT) {
@@ -113,21 +175,22 @@ function execute(command, args, { timeout = getTimeoutMs(), env, files, input } 
       }
     });
 
-    let killTimer = null;
-    const clearTimers = () => {
+    const onAbort = () => {
+      if (settled) return;
       clearTimeout(timer);
-      clearTimeout(killTimer);
-      killTimer = null;
+      killer.terminate();
+      settled = true;
+      reject(abortError(signal.reason));
     };
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
 
     const timer = setTimeout(() => {
       if (settled) return;
-      // Graceful: SIGTERM first, then SIGKILL after 5s
-      killGroup('SIGTERM');
-      killTimer = setTimeout(() => {
-        killGroup('SIGKILL');
-      }, 5000);
-      killTimer.unref();
+      if (signal) signal.removeEventListener('abort', onAbort);
+      killer.terminate();
       settled = true;
       reject({
         code: null,
@@ -139,9 +202,9 @@ function execute(command, args, { timeout = getTimeoutMs(), env, files, input } 
     }, timeout);
 
     proc.on('close', (code) => {
-      const hadKillTimer = killTimer !== null;
-      clearTimers();
-      if (hadKillTimer) killGroup('SIGKILL');
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+      killer.onClose();
       if (settled) return;
       settled = true;
       const duration_ms = Date.now() - startTime;
@@ -155,7 +218,9 @@ function execute(command, args, { timeout = getTimeoutMs(), env, files, input } 
     });
 
     proc.on('error', (err) => {
-      clearTimers();
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+      killer.disarm();
       if (settled) return;
       settled = true;
       reject({
@@ -177,32 +242,28 @@ async function* executeStream(command, args, { timeout = getTimeoutMs(), env, si
   // A client that left while queued aborts before the CLI exists, so the listener below never fires.
   if (signal?.aborted) return;
   const proc = spawnInWorkdir(command, args, env, { files, input });
-
-  function killGroup(sig) {
-    try { process.kill(-proc.pid, sig); } catch { /* already exited */ }
-  }
+  const killer = createGroupKiller(proc);
 
   let stderr = '';
   proc.stderr.on('data', (chunk) => {
     if (stderr.length < MAX_OUTPUT) stderr += chunk;
   });
 
-  // Kill subprocess on abort (client disconnect)
-  if (signal) {
-    const onAbort = () => { killGroup('SIGTERM'); };
-    signal.addEventListener('abort', onAbort, { once: true });
-    proc.on('close', () => signal.removeEventListener('abort', onAbort));
-  }
-
   // Timeout safety net
   let timedOut = false;
-  let killTimer = null;
   const timer = setTimeout(() => {
     timedOut = true;
-    killGroup('SIGTERM');
-    killTimer = setTimeout(() => { killGroup('SIGKILL'); }, 5000);
-    killTimer.unref();
+    killer.terminate();
   }, timeout);
+
+  // Kill subprocess group on abort (client disconnect) with SIGTERM -> SIGKILL escalation
+  const onAbort = () => {
+    clearTimeout(timer);
+    killer.terminate();
+  };
+  if (signal) {
+    signal.addEventListener('abort', onAbort, { once: true });
+  }
 
   // Convert stdout events to an async iterable via a queue
   const chunks = [];
@@ -218,11 +279,8 @@ async function* executeStream(command, args, { timeout = getTimeoutMs(), env, si
 
   proc.on('close', (code, sig) => {
     clearTimeout(timer);
-    if (killTimer !== null) {
-      clearTimeout(killTimer);
-      killTimer = null;
-      killGroup('SIGKILL');
-    }
+    if (signal) signal.removeEventListener('abort', onAbort);
+    killer.onClose();
     exitCode = code;
     exitSignal = sig;
     done = true;
@@ -231,8 +289,8 @@ async function* executeStream(command, args, { timeout = getTimeoutMs(), env, si
 
   proc.on('error', (err) => {
     clearTimeout(timer);
-    clearTimeout(killTimer);
-    killTimer = null;
+    if (signal) signal.removeEventListener('abort', onAbort);
+    killer.disarm();
     stderr = err.message;
     exitCode = -1;
     done = true;
@@ -249,7 +307,9 @@ async function* executeStream(command, args, { timeout = getTimeoutMs(), env, si
       await new Promise((r) => { resolve = r; });
     }
   } finally {
-    if (!done) killGroup('SIGTERM');
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', onAbort);
+    if (!done) killer.terminate();
   }
 
   // Drain any remaining chunks
@@ -284,4 +344,4 @@ function stripNonPrintable(text) {
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ''); // control chars (keep \t=0x09, \n=0x0A, \r=0x0D)
 }
 
-module.exports = { execute, executeStream, buildSafeEnv, stripNonPrintable };
+module.exports = { execute, executeStream, buildSafeEnv, stripNonPrintable, activeChildren, killActiveChildren };
