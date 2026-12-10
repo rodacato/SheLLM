@@ -139,7 +139,9 @@ function execute(command, args, { timeout = getTimeoutMs(), env, files, input } 
     }, timeout);
 
     proc.on('close', (code) => {
+      const hadKillTimer = killTimer !== null;
       clearTimers();
+      if (hadKillTimer) killGroup('SIGKILL');
       if (settled) return;
       settled = true;
       const duration_ms = Date.now() - startTime;
@@ -216,8 +218,11 @@ async function* executeStream(command, args, { timeout = getTimeoutMs(), env, si
 
   proc.on('close', (code, sig) => {
     clearTimeout(timer);
-    clearTimeout(killTimer);
-    killTimer = null;
+    if (killTimer !== null) {
+      clearTimeout(killTimer);
+      killTimer = null;
+      killGroup('SIGKILL');
+    }
     exitCode = code;
     exitSignal = sig;
     done = true;

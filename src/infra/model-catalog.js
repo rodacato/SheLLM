@@ -43,6 +43,7 @@ function declared(provider) {
 }
 
 const cache = new Map();
+const inflight = new Map();
 
 async function probe(provider) {
   const lister = LISTERS[provider];
@@ -63,13 +64,25 @@ async function readCatalog(provider) {
   const hit = cache.get(provider);
   if (hit && Date.now() - hit.readAt < TTL_MS) return hit.value;
 
-  const live = await probe(provider);
-  const value = live
-    ? { models: live, source: 'cli', readAt: new Date().toISOString(), generatedAt: null, cli: null }
-    : offline(provider);
+  const pending = inflight.get(provider);
+  if (pending) return pending;
 
-  cache.set(provider, { readAt: Date.now(), value });
-  return value;
+  const run = (async () => {
+    const live = await probe(provider);
+    const value = live
+      ? { models: live, source: 'cli', readAt: new Date().toISOString(), generatedAt: null, cli: null }
+      : offline(provider);
+
+    cache.set(provider, { readAt: Date.now(), value });
+    return value;
+  })();
+
+  inflight.set(provider, run);
+  try {
+    return await run;
+  } finally {
+    if (inflight.get(provider) === run) inflight.delete(provider);
+  }
 }
 
 function offline(provider) {
@@ -95,6 +108,7 @@ function peekCatalog(provider) {
 
 function resetCatalogCache() {
   cache.clear();
+  inflight.clear();
 }
 
 module.exports = { readCatalog, peekCatalog, bakedDefault, bakedAliases, resetCatalogCache, declared };

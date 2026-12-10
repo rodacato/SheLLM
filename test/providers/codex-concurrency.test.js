@@ -94,4 +94,21 @@ setTimeout(() => {
     assert.equal(entries.filter((e) => e === 'start').length, 2, 'both chat and catalog probe ran');
     assert.ok(!overlapped(entries), `catalog probe overlapped with codex chat: ${entries.join(',')}`);
   });
+
+  it('coalesces concurrent cold-cache readCatalog calls into a single probe', async () => {
+    const { readCatalog, resetCatalogCache } = require('../../src/infra/model-catalog');
+    resetCatalogCache();
+    fs.writeFileSync(ledger, '');
+
+    const [a, b, c] = await Promise.all([
+      readCatalog('codex'),
+      readCatalog('codex'),
+      readCatalog('codex'),
+    ]);
+
+    const entries = marks();
+    assert.equal(entries.filter((e) => e === 'start').length, 1, `expected 1 probe, got ${entries.join(',')}`);
+    assert.strictEqual(a, b);
+    assert.strictEqual(b, c);
+  });
 });
