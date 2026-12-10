@@ -35,11 +35,17 @@ describe('CLI working directory', () => {
     assert.ok(await waitUntilGone(err.stdout));
   });
 
-  it('removes the directory when spawn throws synchronously', async () => {
-    const before = new Set(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('shellm-')));
-    await assert.rejects(() => execute('node\0bad', []), /ERR_INVALID_ARG_VALUE|null byte/i);
-    const leaked = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('shellm-') && !before.has(n));
-    assert.deepStrictEqual(leaked, [], `temp workdir leaked after sync spawn throw: ${leaked.join(', ')}`);
+  it('removes the directory when spawn throws synchronously', async (t) => {
+    const isolated = fs.mkdtempSync(path.join(os.tmpdir(), 'shellm-isolated-'));
+    const tmpdirMock = t.mock.method(os, 'tmpdir', () => isolated);
+    try {
+      await assert.rejects(() => execute('node\0bad', []), /ERR_INVALID_ARG_VALUE|null byte/i);
+      assert.ok(tmpdirMock.mock.callCount() >= 1, 'createWorkdir should use the isolated tmpdir');
+      const leaked = fs.readdirSync(isolated);
+      assert.deepStrictEqual(leaked, [], `temp workdir leaked after sync spawn throw: ${leaked.join(', ')}`);
+    } finally {
+      fs.rmSync(isolated, { recursive: true, force: true });
+    }
   });
 
   it('clears the SIGKILL escalation timer when a timed-out process exits promptly on SIGTERM', async (t) => {
