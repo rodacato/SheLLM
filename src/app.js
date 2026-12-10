@@ -106,17 +106,15 @@ app.get('/metrics', metricsAuth, async (_req, res) => {
   res.type(metricsRegistry.contentType).send(await metricsRegistry.metrics());
 });
 
-async function detailedHealthHandler(req, res) {
+// --- GET /health/detailed (full diagnostics, admin auth required) ---
+app.get('/health/detailed', adminAuth, async (req, res) => {
   try {
     const status = await getHealthStatus();
     res.json(status);
   } catch (err) {
     sendApiError(req, res, internalError(err.message), req.requestId);
   }
-}
-
-// --- GET /health/detailed (full diagnostics, admin auth required) ---
-app.get('/health/detailed', adminAuth, detailedHealthHandler);
+});
 
 
 // --- GET /v1/models (authenticated) ---
@@ -152,7 +150,14 @@ app.use('/admin', adminAuth, adminUpdateRouter);
 app.use('/admin', adminAuth, adminConfigRouter);
 
 // Admin health endpoint (detailed, for dashboard)
-app.get('/admin/health', adminAuth, detailedHealthHandler);
+app.get('/admin/health', adminAuth, async (req, res) => {
+  try {
+    const status = await getHealthStatus();
+    res.json(status);
+  } catch (err) {
+    sendApiError(req, res, internalError(err.message), req.requestId);
+  }
+});
 
 // Security headers for admin dashboard
 function adminSecurityHeaders(req, res, next) {
