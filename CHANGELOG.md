@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-10
+
+### Fixed
+
+- address second review of the v1 dispatch refactor
+- address independent review findings (execute close wait, 499 abort logging, fallback model/usage, login types)
+- **admin:** reject key expiries the expiry pruner cannot read
+- **cli:** keep baseUrl raw for init while normalizing wildcard host in connectUrl
+- address PR review findings (PGID SIGKILL, pre-commit pipefail, catalog inflight, ADR-0011)
+- **ci:** isolate base-workdir tmpdir test and preserve health route signatures
+- **security:** harden admin login headers, logout CSRF, secret visibility, and input validation
+- **runtime:** serialize codex catalog probes and harden queue, shutdown, and sqlite
+
+### Changed
+
+- **db,admin:** extract db connection, stream CSV export, async updater, and fix admin edge cases
+- **v1:** unify dispatch, propagate AbortSignal, and enable streaming fallback
+
+### Documentation
+
+- sync security, contributor, architecture, and design docs with code
+
+### Maintenance
+
+- **quality,docs:** enable recommended ESLint rules, blocking coverage, and ADR amendments
+- **tooling:** fix macOS pre-commit, align formatter, deduplicate CI tests, and clean dead scripts
+
+
 ## [1.26.1] - 2026-12-09
 
 ### Fixed
@@ -1349,7 +1377,8 @@ single REST API — one interface, any provider.
 - **Test suite** — 180+ tests across 28 files using `node:test` + `supertest`,
   runs in under 1 second.
 
-[Unreleased]: https://github.com/rodacato/SheLLM/compare/v1.26.1...HEAD
+[Unreleased]: https://github.com/rodacato/SheLLM/compare/v1.27.0...HEAD
+[1.27.0]: https://github.com/rodacato/SheLLM/compare/v1.26.1...v1.27.0
 [1.26.1]: https://github.com/rodacato/SheLLM/compare/v1.26.0...v1.26.1
 [1.26.0]: https://github.com/rodacato/SheLLM/compare/v1.25.0...v1.26.0
 [1.25.0]: https://github.com/rodacato/SheLLM/compare/v1.24.0...v1.25.0
