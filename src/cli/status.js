@@ -5,18 +5,26 @@ const config = require('../config');
 
 const WILDCARD_LOOPBACK = { '0.0.0.0': '127.0.0.1', '::': '::1' };
 
-function baseUrl() {
-  const rawHost = config.get('HOST')[0];
-  const host = WILDCARD_LOOPBACK[rawHost] || rawHost;
+function formatUrl(host) {
   const scheme = config.get('SHELLM_TLS_CERT') && config.get('SHELLM_TLS_KEY') ? 'https' : 'http';
   return `${scheme}://${host.includes(':') ? `[${host}]` : host}:${config.get('PORT')}`;
+}
+
+function baseUrl() {
+  return formatUrl(config.get('HOST')[0]);
+}
+
+// Wildcard bind addresses are valid to advertise (e.g. `shellm init`), not to connect to.
+function connectUrl() {
+  const rawHost = config.get('HOST')[0];
+  return formatUrl(WILDCARD_LOOPBACK[rawHost] || rawHost);
 }
 
 // What the running process says about itself: the build it serves and whether any provider can
 // answer. `/health` is a constant and proves only that the port is open, so the updater asks this
 // instead — authenticated with the admin credentials from the config file this command just read.
 async function readServing() {
-  const url = baseUrl();
+  const url = connectUrl();
   try {
     const live = await fetch(`${url}/health`, { signal: AbortSignal.timeout(3000) });
     if (!live.ok) return { reachable: false };
@@ -56,7 +64,7 @@ async function run(args = []) {
     return;
   }
 
-  const url = baseUrl();
+  const url = connectUrl();
 
   let healthy = false;
   try {
@@ -78,4 +86,4 @@ async function run(args = []) {
   console.log(`SheLLM is running on ${url}.`);
 }
 
-module.exports = { run, readServing, baseUrl };
+module.exports = { run, readServing, baseUrl, connectUrl };

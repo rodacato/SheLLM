@@ -71,8 +71,8 @@ describe('shellm status', () => {
     }
   });
 
-  it('normalizes wildcard bind hosts 0.0.0.0 and :: to loopback in baseUrl', () => {
-    const { baseUrl } = require('../../src/cli/status');
+  it('normalizes wildcard bind hosts 0.0.0.0 and :: to loopback in connectUrl while preserving baseUrl', () => {
+    const { baseUrl, connectUrl } = require('../../src/cli/status');
     const prevHost = process.env.HOST;
     const prevCert = process.env.SHELLM_TLS_CERT;
     const prevKey = process.env.SHELLM_TLS_KEY;
@@ -81,19 +81,23 @@ describe('shellm status', () => {
       delete process.env.SHELLM_TLS_KEY;
 
       process.env.HOST = '0.0.0.0';
-      assert.match(baseUrl(), /^http:\/\/127\.0\.0\.1:\d+$/);
+      assert.match(baseUrl(), /^http:\/\/0\.0\.0\.0:\d+$/);
+      assert.match(connectUrl(), /^http:\/\/127\.0\.0\.1:\d+$/);
 
       process.env.HOST = '::';
-      assert.match(baseUrl(), /^http:\/\/\[::1\]:\d+$/);
+      assert.match(baseUrl(), /^http:\/\/\[::\]:\d+$/);
+      assert.match(connectUrl(), /^http:\/\/\[::1\]:\d+$/);
 
       process.env.SHELLM_TLS_CERT = '/tmp/cert.pem';
       process.env.SHELLM_TLS_KEY = '/tmp/key.pem';
 
       process.env.HOST = '0.0.0.0';
-      assert.match(baseUrl(), /^https:\/\/127\.0\.0\.1:\d+$/);
+      assert.match(baseUrl(), /^https:\/\/0\.0\.0\.0:\d+$/);
+      assert.match(connectUrl(), /^https:\/\/127\.0\.0\.1:\d+$/);
 
       process.env.HOST = '::';
-      assert.match(baseUrl(), /^https:\/\/\[::1\]:\d+$/);
+      assert.match(baseUrl(), /^https:\/\/\[::\]:\d+$/);
+      assert.match(connectUrl(), /^https:\/\/\[::1\]:\d+$/);
     } finally {
       if (prevHost === undefined) delete process.env.HOST;
       else process.env.HOST = prevHost;
