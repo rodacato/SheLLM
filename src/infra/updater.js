@@ -1,9 +1,12 @@
 'use strict';
 
-const { execFileSync } = require('node:child_process');
+const { execFile } = require('node:child_process');
 const { readFileSync, writeFileSync, renameSync, existsSync, unlinkSync } = require('node:fs');
 const path = require('node:path');
+const { promisify } = require('node:util');
 const { SHELLM_DIR } = require('../cli/paths');
+
+const execFileAsync = promisify(execFile);
 
 // The two halves of the contract in docs/adr/0003-release-and-update-cycle.md. The request is on
 // tmpfs so it cannot outlive a reboot; the status is durable because it is read after the restart.
@@ -21,6 +24,7 @@ const RUN_TIMEOUT_MS = 900 * 1000;
 
 const STATE_TTL_MS = 15 * 1000;
 let cachedState = null;
+let inflightState = null;
 
 // Whether the host can be updated from here is three states, not two, and the dashboard has to
 // tell them apart because the operator's next move differs for each:
@@ -33,29 +37,39 @@ let cachedState = null;
 // `is-active` alone cannot separate the middle two: it answers `inactive` for a unit that was
 // never installed exactly as it does for one that is installed and disabled. Sending someone to
 // `enable` a unit that does not exist is the kind of instruction that wastes an afternoon.
-function triggerState() {
+async function triggerState() {
   if (cachedState && Date.now() - cachedState.at < STATE_TTL_MS) return cachedState.value;
-  const value = probeTrigger();
-  cachedState = { value, at: Date.now() };
-  return value;
+  if (!inflightState) {
+    const current = probeTrigger()
+      .then((value) => {
+        cachedState = { value, at: Date.now() };
+        return value;
+      })
+      .finally(() => {
+        if (inflightState === current) inflightState = null;
+      });
+    inflightState = current;
+  }
+  return inflightState;
 }
 
-function probeTrigger() {
-  const listed = systemctl(['list-unit-files', TRIGGER_UNIT]);
+async function probeTrigger() {
+  const listed = await systemctl(['list-unit-files', TRIGGER_UNIT]);
   if (listed === null) return 'unavailable';
   if (!listed.includes(TRIGGER_UNIT)) return 'not_installed';
-  return systemctl(['is-active', TRIGGER_UNIT]) === 'active' ? 'ready' : 'disabled';
+  return (await systemctl(['is-active', TRIGGER_UNIT])) === 'active' ? 'ready' : 'disabled';
 }
 
 // Reading systemd's state needs no privilege and works inside the service's sandbox — verified on
 // the host, because `ProtectSystem=strict` makes that a fair question to ask.
-function systemctl(args) {
+async function systemctl(args) {
   try {
-    return execFileSync('systemctl', args, {
+    const result = await execFileAsync('systemctl', args, {
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 5000,
-    }).trim();
+    });
+    const stdout = typeof result === 'string' ? result : result.stdout;
+    return (stdout || '').trim();
   } catch (err) {
     // A non-zero exit is an answer (`is-active` says `inactive` that way). No binary at all is not.
     if (err.code === 'ENOENT') return null;
@@ -65,6 +79,7 @@ function systemctl(args) {
 
 function resetTriggerState() {
   cachedState = null;
+  inflightState = null;
 }
 
 // The last outcome the runner reported, or null if it has never run. A `running` record older

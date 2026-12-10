@@ -101,6 +101,7 @@ router.patch('/providers/:name', (req, res) => {
     if (!updated) {
       return sendError(res, { status: 404, code: 'not_found', message: `Provider "${name}" not found` }, req.requestId);
     }
+    insertAuditLog({ action: 'update', resource: 'provider', resource_id: name, details: JSON.stringify({ enabled: updated.enabled }) });
     logger.info({ event: 'provider_toggled', provider: name, enabled: !!updated.enabled });
     return res.json({ provider: { ...updated, enabled: !!updated.enabled } });
   }

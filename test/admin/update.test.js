@@ -35,7 +35,7 @@ describe('admin /admin/update', () => {
     mock.module(path.resolve(__dirname, '../../src/infra/updater.js'), {
       namedExports: {
         ...real,
-        triggerState: () => state.trigger,
+        triggerState: async () => state.trigger,
         lastStatus: () => state.last,
         requestPending: () => state.pending,
         requestUpdate: (ref) => { state.written.push(ref); return { ref }; },

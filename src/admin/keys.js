@@ -92,7 +92,10 @@ router.post('/keys', (req, res) => {
   if (fieldError) return sendError(res, fieldError, req.requestId);
 
   try {
-    const client = createClient({ name: name.trim(), rpm, models, origins, spend_limit_usd, expires_at, description: description?.trim() || null });
+    const client = createClient({
+      name: name.trim(), rpm, models, origins, spend_limit_usd,
+      expires_at, description: typeof description === 'string' ? (description.trim() || null) : null,
+    });
     insertAuditLog({ action: 'created', resource: 'key', resource_id: client.id, details: client.name });
     res.status(201).json({
       key: {
@@ -157,7 +160,7 @@ router.patch('/keys/:id', (req, res) => {
     spend_limit_usd,
     active,
     expires_at,
-    description: description !== undefined ? (description?.trim() || null) : undefined,
+    description: description !== undefined ? (typeof description === 'string' ? (description.trim() || null) : null) : undefined,
   };
   if (Object.values(fields).every((value) => value === undefined)) {
     return sendError(res, invalidRequest('Nothing to update: send at least one field to change'), req.requestId);
@@ -223,7 +226,8 @@ router.post('/keys/:id/rotate', (req, res) => {
 router.get('/audit', (req, res) => {
   const requested = parseInt(req.query.limit, 10);
   const limit = requested > 0 ? Math.min(requested, 500) : 100;
-  const resource_id = req.query.resource_id ? parseInt(req.query.resource_id, 10) : null;
+  const rawResourceId = typeof req.query.resource_id === 'string' ? req.query.resource_id.trim() : '';
+  const resource_id = rawResourceId || null;
   const logs = getAuditLogs({ limit, resource_id });
   res.json({ logs });
 });

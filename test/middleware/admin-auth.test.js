@@ -505,4 +505,31 @@ describe('admin-auth middleware', () => {
       assert.ok(res._headers['WWW-Authenticate'], 'curl and SDKs keep the Basic challenge');
     });
   });
+
+  describe('failedAttempts map pruning and bounding', () => {
+    it('prunes expired IPs and caps map growth under distributed probing', () => {
+      const { recordFailedAttempt, MAX_TRACKED_IPS } = require('../../src/middleware/admin-auth');
+      const now = Date.now();
+      const expired = now - 6 * 60 * 1000;
+
+      for (let i = 0; i < MAX_TRACKED_IPS; i++) {
+        failedAttempts.set(`198.51.100.${i}`, [expired]);
+      }
+      assert.strictEqual(failedAttempts.size, MAX_TRACKED_IPS);
+
+      // Adding a new IP at threshold prunes all expired entries first.
+      recordFailedAttempt('203.0.113.1', now);
+      assert.strictEqual(failedAttempts.size, 1);
+      assert.ok(failedAttempts.has('203.0.113.1'));
+
+      // Under an active distributed flood, map size stays bounded at MAX_TRACKED_IPS.
+      failedAttempts.clear();
+      for (let i = 0; i < MAX_TRACKED_IPS + 25; i++) {
+        recordFailedAttempt(`192.0.2.${i}`, now);
+      }
+      assert.strictEqual(failedAttempts.size, MAX_TRACKED_IPS);
+      assert.strictEqual(failedAttempts.has('192.0.2.0'), false, 'oldest active IP was evicted to cap memory');
+      assert.strictEqual(failedAttempts.has(`192.0.2.${MAX_TRACKED_IPS + 24}`), true);
+    });
+  });
 });
