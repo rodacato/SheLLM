@@ -9,30 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.27.0] - 2026-12-10
 
+### Added
+
+- **routing:** `SHELLM_FALLBACK_ENABLED` now covers streaming requests too: a provider that fails before its first token hands the stream to the next one, and Anthropic `message_start` reports the model that answered
+
 ### Fixed
 
-- address second review of the v1 dispatch refactor
-- address independent review findings (execute close wait, 499 abort logging, fallback model/usage, login types)
-- **admin:** reject key expiries the expiry pruner cannot read
-- **cli:** keep baseUrl raw for init while normalizing wildcard host in connectUrl
-- address PR review findings (PGID SIGKILL, pre-commit pipefail, catalog inflight, ADR-0011)
-- **ci:** isolate base-workdir tmpdir test and preserve health route signatures
-- **security:** harden admin login headers, logout CSRF, secret visibility, and input validation
-- **runtime:** serialize codex catalog probes and harden queue, shutdown, and sqlite
+- **providers:** a client that disconnects stops its CLI, and a request still waiting in the queue leaves it
+- **providers:** a CLI that times out is killed with its whole process group, children included
+- **admin:** the login lockout holds when many addresses fail at once
+- **security:** admin login responses carry the security headers, logout refuses cross-site requests, a client-supplied request id is limited to 128 printable characters, and `/v1` bodies must be JSON objects
+- **codex:** `effort: "max"` from `/v1/messages` runs as `xhigh`; any other level Codex lacks returns 400 instead of 502
+- **codex:** catalog probes take the Codex lock, so two Codex processes never run at once
+- **admin:** key expiries the pruner cannot read (`2099-06-01Z`, `2099-02-31`) are refused
+- **admin:** a key description that is not a string returns 400 instead of clearing the stored one
+- **admin:** a repeated query parameter on the log routes returns 400 instead of 500
+- **logs:** a request the client aborted is logged as 499 `client_aborted` instead of counting as a success
+- **cli:** `shellm status` and the update gate reach the service when `HOST` is a wildcard bind
 
 ### Changed
 
-- **db,admin:** extract db connection, stream CSV export, async updater, and fix admin edge cases
-- **v1:** unify dispatch, propagate AbortSignal, and enable streaming fallback
-
-### Documentation
-
-- sync security, contributor, architecture, and design docs with code
+- **admin:** the log CSV export streams instead of loading every row
+- **admin:** admin audit log rows older than 90 days are pruned daily
+- **admin:** a failed login from a client that does not want HTML gets a JSON 401
+- **install:** logrotate is no longer configured, since nothing writes `~/.shellm/logs`; an existing `/etc/logrotate.d/shellm` is harmless and removed by `vps-uninstall.sh`
 
 ### Maintenance
 
-- **quality,docs:** enable recommended ESLint rules, blocking coverage, and ADR amendments
-- **tooling:** fix macOS pre-commit, align formatter, deduplicate CI tests, and clean dead scripts
+- **v1, db:** `/v1/chat/completions` and `/v1/messages` share one dispatch path; the database connection lives in its own module
+- **quality:** recommended ESLint rules enabled and the coverage threshold now blocks CI
+- **docs:** security, contributor, architecture and ADR docs synced with the code
 
 
 ## [1.26.1] - 2026-12-09
