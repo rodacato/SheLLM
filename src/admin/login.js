@@ -138,6 +138,9 @@ router.post('/login', urlencoded({ extended: false, limit: '4kb' }), (req, res) 
   if (!checkCredentials(username, password)) {
     recordFailedAttempt(ip);
     logger.warn({ event: 'admin_auth_failure', ip, username, reason: 'login_form' });
+    if (!wantsHtml(req)) {
+      return sendError(res, { status: 401, code: 'auth_required', message: 'Invalid credentials' }, req.requestId);
+    }
     return sendPage(res, 401, 'Invalid credentials', safeNext(next), username);
   }
 

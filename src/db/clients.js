@@ -3,6 +3,7 @@
 const { createHash, createHmac, randomBytes } = require('node:crypto');
 const config = require('../config');
 const { parseInstant } = require('../lib/time');
+const { getDb } = require('./connection');
 
 const KEY_PREFIX_LEN = 8;
 const KEY_SUFFIX_LEN = 4;
@@ -26,7 +27,6 @@ function getHmacSecret() {
     _hmacSecret = configured;
     return _hmacSecret;
   }
-  const { getDb } = require('./index');
   const db = getDb();
   if (!db) return null;
   const row = db.prepare("SELECT value FROM _config WHERE key = 'hmac_secret'").get();
@@ -68,7 +68,6 @@ function encodeList(list) {
 }
 
 function createClient({ name, rpm = 10, models = null, origins = null, spend_limit_usd = null, expires_at = null, description = null }) {
-  const { getDb } = require('./index');
   const db = getDb();
   const rawKey = generateKey();
   const secret = getHmacSecret();
@@ -87,14 +86,12 @@ function createClient({ name, rpm = 10, models = null, origins = null, spend_lim
 }
 
 function listClients() {
-  const { getDb } = require('./index');
   const db = getDb();
   const rows = db.prepare(`SELECT ${CLIENT_COLUMNS} FROM clients ORDER BY id`).all();
   return rows.map(decodeClient);
 }
 
 function updateClient(id, fields) {
-  const { getDb } = require('./index');
   const db = getDb();
   const allowed = ['name', 'rpm', 'models', 'origins', 'spend_limit_usd', 'active', 'expires_at', 'description'];
   const sets = [];
@@ -122,14 +119,12 @@ function updateClient(id, fields) {
 }
 
 function deleteClient(id) {
-  const { getDb } = require('./index');
   const db = getDb();
   const info = db.prepare('DELETE FROM clients WHERE id = ?').run(id);
   return info.changes > 0;
 }
 
 function rotateClientKey(id) {
-  const { getDb } = require('./index');
   const db = getDb();
   const existing = db.prepare('SELECT id FROM clients WHERE id = ?').get(id);
   if (!existing) return null;
@@ -146,7 +141,6 @@ function rotateClientKey(id) {
 }
 
 function findClientByKey(rawKey) {
-  const { getDb } = require('./index');
   const db = getDb();
   const secret = getHmacSecret();
   const hmacHash = hashKey(rawKey, secret);

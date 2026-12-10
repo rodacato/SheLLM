@@ -1,7 +1,6 @@
 'use strict';
 
 const { Router } = require('express');
-const { getDb } = require('../db');
 const stats = require('../db/stats');
 const { RETENTION_DAYS } = require('../db/request-logs');
 const config = require('../config');
@@ -125,23 +124,8 @@ function payload(source) {
 router.get('/stats', (req, res) => {
   const interval = WINDOW_INTERVAL;
 
-  if (!getDb()) return res.json(payload(noData()));
-
-  const db = getDb();
-
-  const agg = db.prepare(`
-    SELECT
-      COUNT(*) as total_requests,
-      COALESCE(SUM(tokens), 0) as total_tokens,
-      COALESCE(SUM(tokens_in), 0) as tokens_in,
-      COALESCE(SUM(tokens_out), 0) as tokens_out,
-      COALESCE(SUM(cache_write_tokens), 0) as cache_write_tokens,
-      COALESCE(SUM(cache_read_tokens), 0) as cache_read_tokens,
-      COALESCE(ROUND(SUM(cost_usd), 4), 0) as total_cost_usd,
-      COALESCE(ROUND(AVG(duration_ms)), 0) as avg_duration_ms
-    FROM request_logs
-    WHERE created_at >= datetime('now', ?)
-  `).get(interval);
+  const agg = stats.summary(interval);
+  if (!agg) return res.json(payload(noData()));
 
   const window = describeWindow(stats.windowBounds(interval));
 
@@ -159,7 +143,7 @@ router.get('/stats', (req, res) => {
     timeline: stats.timeline(interval),
     recentRequests: stats.recentRequests(interval),
     recentRequestsTotal: stats.recentRequestsTotal(interval),
-    activeClients: db.prepare('SELECT COUNT(*) as count FROM clients WHERE active = 1').get().count,
+    activeClients: stats.activeClientsCount(),
   }));
 });
 

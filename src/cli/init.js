@@ -6,14 +6,16 @@ const path = require('node:path');
 const readline = require('node:readline/promises');
 const dotenv = require('dotenv');
 const { CONFIG_FILE } = require('./paths');
+const schema = require('../config/schema');
 
-const DEFAULTS = {
-  PORT: '6100',
-  HOST: '127.0.0.1',
-  MAX_CONCURRENT: '4',
-  MAX_STREAM_CONCURRENT: '4',
-  SHELLM_GLOBAL_RPM: '60',
-};
+const INIT_KEYS = ['PORT', 'HOST', 'MAX_CONCURRENT', 'MAX_STREAM_CONCURRENT', 'SHELLM_GLOBAL_RPM'];
+
+function formatSchemaDefault(name) {
+  const value = schema[name].default;
+  return Array.isArray(value) ? value.join(',') : String(value);
+}
+
+const DEFAULTS = Object.fromEntries(INIT_KEYS.map((key) => [key, formatSchemaDefault(key)]));
 
 function readConfig() {
   if (!fs.existsSync(CONFIG_FILE)) return { text: '', values: {} };

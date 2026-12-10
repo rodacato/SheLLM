@@ -45,6 +45,18 @@ describe('db/stats', () => {
     assert.equal(layers.ttft_ms.p50, 50);
   });
 
+  it('latencyLayers matches per-column SQL percentiles across all 5 layers and p50/p95/p99', () => {
+    const layers = stats.latencyLayers(DAY);
+    assert.deepEqual(layers.total_ms, stats.percentiles('duration_ms', { interval: DAY }));
+    assert.deepEqual(layers.queued_ms, stats.percentiles('queued_ms', { interval: DAY }));
+    assert.deepEqual(
+      layers.execution_ms,
+      stats.percentiles('(duration_ms - COALESCE(queued_ms, 0))', { interval: DAY, extraWhere: 'duration_ms IS NOT NULL' }),
+    );
+    assert.deepEqual(layers.api_ms, stats.percentiles('api_ms', { interval: DAY }));
+    assert.deepEqual(layers.ttft_ms, stats.percentiles('ttft_ms', { interval: DAY }));
+  });
+
   it('groups by the model that ran, not the alias requested', () => {
     const byModel = stats.byModel(DAY);
     const haiku = byModel.find((m) => m.model === 'claude-haiku-4-5');
@@ -145,5 +157,17 @@ describe('db/stats errorBreakdown', () => {
     assert.deepEqual(rows.map((row) => [row.model, row.count]).sort(), [
       ['claude-sonnet-4-5', 1], ['claude-sonnet-4-6', 1],
     ]);
+  });
+
+  it('returns null percentiles for every latency layer when no rows match', () => {
+    const empty = stats.latencyLayers('+1 hour');
+    const nullLayer = { p50: null, p95: null, p99: null };
+    assert.deepEqual(empty, {
+      total_ms: nullLayer,
+      queued_ms: nullLayer,
+      execution_ms: nullLayer,
+      api_ms: nullLayer,
+      ttft_ms: nullLayer,
+    });
   });
 });

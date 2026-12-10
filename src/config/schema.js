@@ -145,7 +145,7 @@ module.exports = {
     describe: 'How long (ms) provider health results are cached before re-probing',
   },
   HEALTH_POLL_INTERVAL_MS: {
-    section: 'Health and alerts', type: 'int', default: 300000, since: 'v0.3.0', reload: 'live',
+    section: 'Health and alerts', type: 'int', default: 300000, since: 'v0.3.0', reload: 'restart',
     describe: 'How often (ms) the background poller runs each provider\'s auth probe. Spends no quota.',
   },
   SHELLM_ALERT_WEBHOOK_URL: {

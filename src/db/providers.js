@@ -1,5 +1,7 @@
 'use strict';
 
+const { getDb } = require('./connection');
+
 function parseProviderRow(row) {
   if (!row) return null;
   return {
@@ -10,7 +12,6 @@ function parseProviderRow(row) {
 }
 
 function getProviders() {
-  const { getDb } = require('./index');
   const db = getDb();
   if (!db) return [];
   const rows = db.prepare('SELECT * FROM providers ORDER BY priority ASC, name ASC').all();
@@ -18,7 +19,6 @@ function getProviders() {
 }
 
 function getProvider(name) {
-  const { getDb } = require('./index');
   const db = getDb();
   if (!db) return null;
   const row = db.prepare('SELECT * FROM providers WHERE name = ?').get(name);
@@ -27,21 +27,18 @@ function getProvider(name) {
 
 // Backwards-compatible aliases for existing callers
 function getProviderSettings() {
-  const { getDb } = require('./index');
   const db = getDb();
   if (!db) return [];
   return db.prepare('SELECT name, enabled, updated_at FROM providers ORDER BY name').all();
 }
 
 function getProviderSetting(name) {
-  const { getDb } = require('./index');
   const db = getDb();
   if (!db) return null;
   return db.prepare('SELECT name, enabled, updated_at FROM providers WHERE name = ?').get(name) || null;
 }
 
 function setProviderEnabled(name, enabled) {
-  const { getDb } = require('./index');
   const db = getDb();
   const result = db.prepare(
     "UPDATE providers SET enabled = ?, updated_at = datetime('now') WHERE name = ?"
@@ -51,7 +48,6 @@ function setProviderEnabled(name, enabled) {
 }
 
 function updateProvider(name, fields) {
-  const { getDb } = require('./index');
   const db = getDb();
   const allowed = ['enabled', 'capabilities', 'health_check', 'priority'];
   const sets = [];
@@ -79,7 +75,6 @@ function updateProvider(name, fields) {
 }
 
 function getProviderLastUsage() {
-  const { getDb } = require('./index');
   const db = getDb();
   if (!db) return [];
   return db.prepare(`

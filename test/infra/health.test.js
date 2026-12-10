@@ -4,6 +4,7 @@ const path = require('node:path');
 
 describe('health', () => {
   let getHealthStatus;
+  let resetHealthCache;
   let mockExecute;
 
   before(() => {
@@ -25,7 +26,7 @@ describe('health', () => {
       }
     }
 
-    ({ getHealthStatus } = require('../../src/infra/health'));
+    ({ getHealthStatus, resetHealthCache } = require('../../src/infra/health'));
   });
 
   it('returns correct shape with provider statuses', async () => {
@@ -54,5 +55,34 @@ describe('health', () => {
     // Second call should use cache (no new execute calls)
     assert.strictEqual(callsAfter, callsBefore);
     assert.strictEqual(status.status, 'ok');
+  });
+
+  it('coalesces concurrent getHealthStatus calls on cache miss into a single probe', async () => {
+    resetHealthCache();
+    const callsBefore = mockExecute.mock.callCount();
+
+    // Launch 5 concurrent callers while the cache is cold
+    const results = await Promise.all([
+      getHealthStatus(),
+      getHealthStatus(),
+      getHealthStatus(),
+      getHealthStatus(),
+      getHealthStatus(),
+    ]);
+    const callsDuring = mockExecute.mock.callCount() - callsBefore;
+
+    for (const res of results) {
+      assert.strictEqual(res.status, 'ok');
+      assert.ok(res.providers.claude);
+      assert.ok(res.providers.codex);
+    }
+    // 2 providers (claude + codex) probed once total, not 5 × 2 = 10 times (versions are already cached)
+    assert.strictEqual(callsDuring, 2, `expected 1 probe per provider across 5 concurrent callers, got ${callsDuring}`);
+
+    // Subsequent reset clears inflight cleanly and triggers a fresh probe
+    resetHealthCache();
+    const callsBeforeSecond = mockExecute.mock.callCount();
+    await getHealthStatus();
+    assert.strictEqual(mockExecute.mock.callCount() - callsBeforeSecond, 2);
   });
 });

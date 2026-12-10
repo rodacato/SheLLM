@@ -20,6 +20,7 @@ function getAlertWebhookUrl() {
 }
 
 let cache = { data: null, expires: 0 };
+let inflight = null;
 let pollerInterval = null;
 let previousStatus = {};
 let manualCheck = null;
@@ -146,20 +147,19 @@ function parseCheckError(err, secrets = []) {
 
 // --- Health status ---
 
-async function getHealthStatus() {
+function buildHealthResponse(data) {
+  return {
+    ...data,
+    build: getBuildInfo(),
+    circuit_breakers: getAllCircuitStates(),
+    queue: queue.stats,
+    timezone: getTimezone(),
+    uptime_seconds: Math.floor(process.uptime()),
+  };
+}
+
+async function refreshHealthCache() {
   const now = Date.now();
-
-  if (cache.data && now < cache.expires) {
-    return {
-      ...cache.data,
-      build: getBuildInfo(),
-      circuit_breakers: getAllCircuitStates(),
-      queue: queue.stats,
-      timezone: getTimezone(),
-      uptime_seconds: Math.floor(process.uptime()),
-    };
-  }
-
   const providerList = getProviderList();
   const results = await Promise.all(providerList.map((p) => checkProvider(p)));
 
@@ -172,15 +172,28 @@ async function getHealthStatus() {
 
   const status = computeHealthStatus(providers);
   cache = { data: { status, providers }, expires: now + getCacheTtl() };
+  return cache.data;
+}
 
-  return {
-    ...cache.data,
-    build: getBuildInfo(),
-    circuit_breakers: getAllCircuitStates(),
-    queue: queue.stats,
-    timezone: getTimezone(),
-    uptime_seconds: Math.floor(process.uptime()),
-  };
+async function getHealthStatus() {
+  if (cache.data && Date.now() < cache.expires) {
+    return buildHealthResponse(cache.data);
+  }
+
+  if (!inflight) {
+    const current = refreshHealthCache().finally(() => {
+      if (inflight === current) inflight = null;
+    });
+    inflight = current;
+  }
+
+  const data = await inflight;
+  return buildHealthResponse(data);
+}
+
+function resetHealthCache() {
+  cache = { data: null, expires: 0 };
+  inflight = null;
 }
 
 function computeHealthStatus(providers) {
@@ -293,4 +306,4 @@ function stopHealthPoller() {
   }
 }
 
-module.exports = { getHealthStatus, getCachedProviderStatus, startHealthPoller, stopHealthPoller, parseCheckError, checkProvider, getProviderVersion, resetProviderVersions, pollAllProviders, runAllChecks };
+module.exports = { getHealthStatus, resetHealthCache, getCachedProviderStatus, startHealthPoller, stopHealthPoller, parseCheckError, checkProvider, getProviderVersion, resetProviderVersions, pollAllProviders, runAllChecks };

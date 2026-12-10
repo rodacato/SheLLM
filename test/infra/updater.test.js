@@ -23,9 +23,16 @@ describe('updater trigger state', () => {
 
     mock.module('node:child_process', {
       namedExports: {
-        execFileSync: (file, args) => {
+        execFile: (file, args, _options, callback) => {
           calls.push([file, ...args]);
-          return respond(args);
+          process.nextTick(() => {
+            try {
+              const stdout = respond(args);
+              callback(null, stdout, '');
+            } catch (err) {
+              callback(err, err.stdout || '', '');
+            }
+          });
         },
       },
     });
@@ -46,7 +53,7 @@ describe('updater trigger state', () => {
     updater.resetTriggerState();
   });
 
-  // What a non-zero exit looks like from execFileSync: the output is on the error.
+  // What a non-zero exit looks like from execFile: the output is on the error.
   function exits(status, stdout) {
     const err = new Error(`exited ${status}`);
     err.status = status;
@@ -54,14 +61,14 @@ describe('updater trigger state', () => {
     throw err;
   }
 
-  it('reports a host with no systemd as unavailable rather than as not installed', () => {
+  it('reports a host with no systemd as unavailable rather than as not installed', async () => {
     respond = () => { const e = new Error('spawn systemctl ENOENT'); e.code = 'ENOENT'; throw e; };
-    assert.equal(updater.triggerState(), 'unavailable');
+    assert.equal(await updater.triggerState(), 'unavailable');
   });
 
-  it('separates a unit that was never installed from one that is switched off', () => {
+  it('separates a unit that was never installed from one that is switched off', async () => {
     respond = (args) => (args[0] === 'list-unit-files' ? '0 unit files listed.' : exits(3, 'inactive'));
-    assert.equal(updater.triggerState(), 'not_installed');
+    assert.equal(await updater.triggerState(), 'not_installed');
     assert.ok(
       !calls.some((c) => c.includes('is-active')),
       'a unit that does not exist should not be asked whether it is active',
@@ -72,26 +79,37 @@ describe('updater trigger state', () => {
       ? 'UNIT FILE               STATE\nshellm-update.path      disabled'
       : exits(3, 'inactive'));
     assert.equal(
-      updater.triggerState(),
+      await updater.triggerState(),
       'disabled',
       'is-active says inactive for both cases; only the unit-file listing tells them apart',
     );
   });
 
-  it('reports an armed trigger as ready', () => {
+  it('reports an armed trigger as ready', async () => {
     respond = (args) => (args[0] === 'list-unit-files'
       ? 'UNIT FILE               STATE\nshellm-update.path      enabled'
       : 'active');
-    assert.equal(updater.triggerState(), 'ready');
+    assert.equal(await updater.triggerState(), 'ready');
   });
 
-  it('asks systemd at most once per state, not once per poll', () => {
+  it('asks systemd at most once per state, not once per poll', async () => {
     respond = (args) => (args[0] === 'list-unit-files' ? 'shellm-update.path enabled' : 'active');
-    updater.triggerState();
+    await updater.triggerState();
     const first = calls.length;
-    updater.triggerState();
-    updater.triggerState();
+    await updater.triggerState();
+    await updater.triggerState();
     assert.equal(calls.length, first, 'the dashboard polls; spawning two processes each time is not free');
+  });
+
+  it('coalesces concurrent triggerState calls into one async probe', async () => {
+    respond = (args) => (args[0] === 'list-unit-files' ? 'shellm-update.path enabled' : 'active');
+    const results = await Promise.all([
+      updater.triggerState(),
+      updater.triggerState(),
+      updater.triggerState(),
+    ]);
+    assert.deepEqual(results, ['ready', 'ready', 'ready']);
+    assert.equal(calls.length, 2, 'list-unit-files + is-active should run once for all concurrent callers');
   });
 
   describe('the last reported outcome', () => {

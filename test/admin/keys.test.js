@@ -182,6 +182,42 @@ describe('admin /admin/keys', () => {
     assert.strictEqual(one.body.logs.length, 1);
   });
 
+  it('GET /admin/audit filters by both string and numeric resource_id values', async () => {
+    const { insertAuditLog } = require('../../src/db');
+    insertAuditLog({ action: 'update', resource: 'provider', resource_id: 'claude', details: '{"enabled":0}' });
+    insertAuditLog({ action: 'cleared', resource: 'logs', resource_id: '*', details: '{}' });
+    insertAuditLog({ action: 'request', resource: 'update', resource_id: 'v1.27.0', details: '{}' });
+    insertAuditLog({ action: 'updated', resource: 'key', resource_id: 4242, details: '{}' });
+
+    const byProvider = await request(app)
+      .get('/admin/audit?resource_id=claude')
+      .set('Authorization', `Basic ${adminCreds}`);
+    assert.strictEqual(byProvider.status, 200);
+    assert.ok(byProvider.body.logs.length >= 1);
+    assert.ok(byProvider.body.logs.every((entry) => entry.resource_id === 'claude'));
+
+    const byWildcard = await request(app)
+      .get('/admin/audit?resource_id=*')
+      .set('Authorization', `Basic ${adminCreds}`);
+    assert.strictEqual(byWildcard.status, 200);
+    assert.ok(byWildcard.body.logs.length >= 1);
+    assert.ok(byWildcard.body.logs.every((entry) => entry.resource_id === '*'));
+
+    const byRelease = await request(app)
+      .get('/admin/audit?resource_id=v1.27.0')
+      .set('Authorization', `Basic ${adminCreds}`);
+    assert.strictEqual(byRelease.status, 200);
+    assert.ok(byRelease.body.logs.length >= 1);
+    assert.ok(byRelease.body.logs.every((entry) => entry.resource_id === 'v1.27.0'));
+
+    const byKeyId = await request(app)
+      .get('/admin/audit?resource_id=4242')
+      .set('Authorization', `Basic ${adminCreds}`);
+    assert.strictEqual(byKeyId.status, 200);
+    assert.strictEqual(byKeyId.body.logs.length, 1);
+    assert.strictEqual(byKeyId.body.logs[0].resource_id, 4242);
+  });
+
   // Auth and the expiry pruner both read expires_at: auth as UTC when it carries no zone, the
   // pruner through SQLite's datetime(), which reads only ISO 8601.
   describe('expires_at', () => {
@@ -195,17 +231,46 @@ describe('admin /admin/keys', () => {
       .send({ expires_at });
 
     it('is accepted on create only as an ISO 8601 instant in the future', async () => {
-      for (const refused of ['December 9, 2099', '2020-01-01T00:00:00Z', '2099-01-01T00:00:00+0530', '2099-01-01junk', '2099-06-01Z', '2099-02-31T00:00:00Z', '2099-13-01']) {
+      for (const refused of [
+        'December 9, 2099',
+        '2020-01-01T00:00:00Z',
+        '2099-01-01T00:00:00+0530',
+        '2099-01-01junk',
+        '2099-06-01Z',
+        '2099-02-31T00:00:00Z',
+        '2099-13-01',
+        '2030-02-31',
+        '2030-02-29T12:00:00Z',
+        '2030-04-31T00:00:00Z',
+        '2030-06-01Z',
+        '2030-06-01+02:00',
+        '2030-06-01T25:00:00Z',
+      ]) {
         assert.strictEqual((await create(refused)).status, 400, refused);
       }
       const zoneless = new Date(Date.now() + 3600000).toISOString().slice(0, 19);
       assert.strictEqual((await create(zoneless)).status, 201);
     });
 
+    it('stores expires_at in a form SQLite pruneExpiredKeys can parse', async () => {
+      const { getDb, pruneExpiredKeys } = require('../../src/db');
+      const created = await create('2030-06-01');
+      assert.strictEqual(created.status, 201);
+
+      const edited = await edit(created.body.key.id, '2020-06-01');
+      assert.strictEqual(edited.status, 200);
+
+      pruneExpiredKeys();
+      const row = getDb().prepare('SELECT active FROM clients WHERE id = ?').get(created.body.key.id);
+      assert.strictEqual(row.active, 0, 'accepted expires_at must be pruned by SQLite datetime()');
+    });
+
     it('may be resent in the past on an edit, as the dashboard does for an expired key', async () => {
       const key = await create(new Date(Date.now() + 3600000).toISOString());
       assert.strictEqual((await edit(key.body.key.id, '2020-01-01T00:00:00.000Z')).status, 200);
       assert.strictEqual((await edit(key.body.key.id, 'December 9, 2099')).status, 400);
+      assert.strictEqual((await edit(key.body.key.id, '2030-02-31')).status, 400);
+      assert.strictEqual((await edit(key.body.key.id, '2030-06-01Z')).status, 400);
     });
   });
 

@@ -27,8 +27,8 @@ const TRIGGER_HELP = {
 };
 
 // GET /admin/update — can this host update itself, and what happened last time it tried
-router.get('/update', (_req, res) => {
-  const trigger = triggerState();
+router.get('/update', async (_req, res) => {
+  const trigger = await triggerState();
   const build = getBuildInfo();
   res.json({
     trigger,
@@ -40,14 +40,14 @@ router.get('/update', (_req, res) => {
 });
 
 // POST /admin/update — write the request. It does not deploy; a root unit does, or nothing does.
-router.post('/update', (req, res) => {
+router.post('/update', async (req, res) => {
   const { ref, confirm } = req.body || {};
 
   if (typeof ref !== 'string' || !TAG_PATTERN.test(ref)) {
     return sendError(res, invalidRequest('Field "ref" must be a release tag of the form vX.Y.Z'), req.requestId);
   }
 
-  const trigger = triggerState();
+  const trigger = await triggerState();
   if (trigger !== 'ready') {
     return sendError(res, {
       status: 409, code: 'updater_unavailable', message: TRIGGER_HELP[trigger],

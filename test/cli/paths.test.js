@@ -34,6 +34,6 @@ describe('cli paths', () => {
   // spelled it out a third time. One definition is the point.
   it('DB_FILE is the path src/db opens', () => {
     assert.strictEqual(DB_FILE, path.join(SHELLM_DIR, 'shellm.db'));
-    assert.match(fs.readFileSync(path.join(PROJECT_ROOT, 'src/db/index.js'), 'utf8'), /DB_FILE/);
+    assert.match(fs.readFileSync(path.join(PROJECT_ROOT, 'src/db/connection.js'), 'utf8'), /DB_FILE/);
   });
 });

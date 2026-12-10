@@ -71,7 +71,8 @@ describe('admin /admin/providers', () => {
     }
   });
 
-  it('PATCH /admin/providers/:name disables a provider', async () => {
+  it('PATCH /admin/providers/:name disables a provider and records an audit entry', async () => {
+    const { getAuditLogs } = require('../../src/db');
     const res = await request(app)
       .patch('/admin/providers/codex')
       .set('Authorization', `Basic ${adminCreds}`)
@@ -80,6 +81,13 @@ describe('admin /admin/providers', () => {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.body.provider.enabled, false);
     assert.strictEqual(res.body.provider.name, 'codex');
+
+    const [latest] = getAuditLogs({ limit: 1, resource_id: 'codex' });
+    assert.ok(latest, 'single-field enabled toggle must write an audit log entry');
+    assert.strictEqual(latest.action, 'update');
+    assert.strictEqual(latest.resource, 'provider');
+    assert.strictEqual(latest.resource_id, 'codex');
+    assert.deepStrictEqual(JSON.parse(latest.details), { enabled: 0 });
   });
 
   it('PATCH /admin/providers/:name re-enables a provider', async () => {

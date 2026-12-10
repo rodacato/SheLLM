@@ -5,7 +5,8 @@ const {
   initDb, getDb, closeDb,
   createClient, listClients, updateClient, deleteClient,
   rotateClientKey, findClientByKey,
-  insertRequestLog, pruneOldLogs, pruneExpiredKeys,
+  insertRequestLog, iterateRequestLogs, pruneOldLogs, pruneExpiredKeys,
+  insertAuditLog, getAuditLogs, pruneOldAuditLogs,
   getProviderSettings, getProviderSetting, setProviderEnabled, getProviderLastUsage,
   hashKey, hashKeyLegacy, generateKey, getHmacSecret,
 } = require('../../src/db');
@@ -381,6 +382,30 @@ describe('db layer', () => {
 
       const after = getDb().prepare("SELECT COUNT(*) as count FROM request_logs WHERE request_id = 'old-req'").get();
       assert.strictEqual(after.count, 0);
+    });
+
+    it('iterateRequestLogs streams matching rows without buffering all rows in memory', () => {
+      const { rows, error } = iterateRequestLogs({ provider: 'claude' });
+      assert.strictEqual(error, undefined);
+      assert.strictEqual(typeof rows[Symbol.iterator], 'function');
+      assert.strictEqual(typeof rows.next, 'function', 'expected a lazy SQLite statement iterator');
+
+      const collected = [...rows];
+      assert.ok(collected.length >= 1);
+      assert.ok(collected.every((row) => row.provider === 'claude'));
+    });
+
+    it('pruneOldAuditLogs removes old audit entries and keeps recent ones', () => {
+      insertAuditLog({ action: 'created', resource: 'key', resource_id: 'recent-audit' });
+      getDb().prepare(`
+        INSERT INTO admin_audit_logs (action, resource, resource_id, created_at)
+        VALUES ('deleted', 'key', 'stale-audit', datetime('now', '-120 days'))
+      `).run();
+
+      const deleted = pruneOldAuditLogs(90);
+      assert.ok(deleted >= 1);
+      assert.strictEqual(getAuditLogs({ resource_id: 'stale-audit' }).length, 0);
+      assert.strictEqual(getAuditLogs({ resource_id: 'recent-audit' }).length, 1);
     });
   });
 

@@ -63,6 +63,7 @@ describe('a restored snapshot', () => {
     server = spawn(process.execPath, [SERVER], {
       env: { HOME: restored, PATH: process.env.PATH, PORT: '0', NO_COLOR: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
     });
     let output = '';
     port = await new Promise((resolve, reject) => {
@@ -86,10 +87,16 @@ describe('a restored snapshot', () => {
   after(async () => {
     if (server && server.exitCode === null && server.signalCode === null) {
       const exited = once(server, 'exit');
-      server.kill('SIGKILL');
+      if (process.platform !== 'win32') {
+        try { process.kill(-server.pid, 'SIGKILL'); } catch { server.kill('SIGKILL'); }
+      } else {
+        server.kill('SIGKILL');
+      }
       await exited;
     }
-    for (const dir of [home, backups, restored]) fs.rmSync(dir, { recursive: true, force: true });
+    for (const dir of [home, backups, restored]) {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
   });
 
   it('boots against a restored snapshot', async () => {

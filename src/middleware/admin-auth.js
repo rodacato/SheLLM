@@ -10,6 +10,7 @@ function getAdminMaxAttempts() {
   return config.get('SHELLM_ADMIN_MAX_ATTEMPTS');
 }
 const ADMIN_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
+const MAX_TRACKED_IPS = 1000;
 
 // Per-IP failed attempt timestamps
 const failedAttempts = new Map();
@@ -56,11 +57,31 @@ function isRateLimited(ip) {
   return 0;
 }
 
-function recordFailedAttempt(ip) {
+function pruneFailedAttempts(now = Date.now()) {
+  const cutoff = now - ADMIN_WINDOW_MS;
+  for (const [trackedIp, timestamps] of failedAttempts) {
+    while (timestamps.length > 0 && timestamps[0] <= cutoff) {
+      timestamps.shift();
+    }
+    if (timestamps.length === 0) {
+      failedAttempts.delete(trackedIp);
+    }
+  }
+}
+
+function recordFailedAttempt(ip, now = Date.now()) {
+  if (failedAttempts.size >= MAX_TRACKED_IPS && !failedAttempts.has(ip)) {
+    pruneFailedAttempts(now);
+    // Under a distributed flood of active IPs, evict the oldest tracked entry so memory stays bounded.
+    while (failedAttempts.size >= MAX_TRACKED_IPS) {
+      const oldestKey = failedAttempts.keys().next().value;
+      failedAttempts.delete(oldestKey);
+    }
+  }
   if (!failedAttempts.has(ip)) {
     failedAttempts.set(ip, []);
   }
-  failedAttempts.get(ip).push(Date.now());
+  failedAttempts.get(ip).push(now);
 }
 
 let credentials = { password: undefined, expectedUser: null };
@@ -83,10 +104,15 @@ function matches(provided, expected) {
   return providedBuf.length === expectedBuf.length && timingSafeEqual(providedBuf, expectedBuf);
 }
 
+function verifyCredentials(username, password, expectedCreds = credentials) {
+  const { password: expected, expectedUser } = expectedCreds;
+  if (!expected || !matches(password, expected)) return { ok: false, reason: 'wrong_password' };
+  if (expectedUser && !matches(username, expectedUser)) return { ok: false, reason: 'wrong_username' };
+  return { ok: true, reason: null };
+}
+
 function checkCredentials(username, password) {
-  const { password: expected, expectedUser } = credentials;
-  if (!expected || !matches(password, expected)) return false;
-  return !expectedUser || matches(username, expectedUser);
+  return verifyCredentials(username, password).ok;
 }
 
 function adminEnabled() {
@@ -100,7 +126,8 @@ function challenge(req, res) {
 }
 
 function createAdminAuth() {
-  const { password, expectedUser } = loadCredentials();
+  const expectedCreds = loadCredentials();
+  const { password } = expectedCreds;
 
   // Password strength check at startup
   if (password) {
@@ -119,9 +146,6 @@ function createAdminAuth() {
       sendError(res, { status: 501, code: 'admin_disabled', message: 'SHELLM_ADMIN_PASSWORD not configured' }, req.requestId);
     };
   }
-
-  const expectedBuf = Buffer.from(password);
-  const expectedUserBuf = expectedUser ? Buffer.from(expectedUser) : null;
 
   return (req, res, next) => {
     const ip = req.ip || req.socket?.remoteAddress || 'unknown';
@@ -178,24 +202,12 @@ function createAdminAuth() {
 
     const username = decoded.slice(0, colonIdx);
     const providedPassword = decoded.slice(colonIdx + 1);
-    const providedBuf = Buffer.from(providedPassword);
-
-    if (providedBuf.length !== expectedBuf.length || !timingSafeEqual(providedBuf, expectedBuf)) {
+    const result = verifyCredentials(username, providedPassword, expectedCreds);
+    if (!result.ok) {
       recordFailedAttempt(ip);
-      logger.warn({ event: 'admin_auth_failure', ip, username, reason: 'wrong_password' });
+      logger.warn({ event: 'admin_auth_failure', ip, username, reason: result.reason });
       challenge(req, res);
       return sendError(res, { status: 401, code: 'auth_required', message: 'Invalid credentials' }, req.requestId);
-    }
-
-    // Optional username validation
-    if (expectedUserBuf) {
-      const usernameBuf = Buffer.from(username);
-      if (usernameBuf.length !== expectedUserBuf.length || !timingSafeEqual(usernameBuf, expectedUserBuf)) {
-        recordFailedAttempt(ip);
-        logger.warn({ event: 'admin_auth_failure', ip, username, reason: 'wrong_username' });
-        challenge(req, res);
-        return sendError(res, { status: 401, code: 'auth_required', message: 'Invalid credentials' }, req.requestId);
-      }
     }
 
     logger.info({ event: 'admin_auth_success', ip, username });
@@ -205,5 +217,6 @@ function createAdminAuth() {
 
 module.exports = {
   createAdminAuth, failedAttempts, validatePasswordStrength,
-  isRateLimited, recordFailedAttempt, checkCredentials, adminEnabled,
+  isRateLimited, recordFailedAttempt, pruneFailedAttempts, MAX_TRACKED_IPS,
+  checkCredentials, adminEnabled,
 };

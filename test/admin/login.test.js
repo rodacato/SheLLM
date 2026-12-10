@@ -188,8 +188,27 @@ describe('admin login', () => {
     assert.match(/<input id="username"[^>]*>/.exec(page)[0], /\bautofocus\b/, 'a fresh page starts at the username');
   });
 
+  it('returns JSON 401 on wrong credentials for non-HTML clients and HTML 401 for browsers', async () => {
+    const jsonRes = await request(app).post('/admin/login').type('form')
+      .set('Accept', 'application/json')
+      .send({ username: 'admin', password: 'wrong-password' });
+    assert.strictEqual(jsonRes.status, 401);
+    assert.match(jsonRes.headers['content-type'], /application\/json/);
+    assert.strictEqual(jsonRes.body.error, 'auth_required');
+    assert.strictEqual(jsonRes.body.message, 'Invalid credentials');
+    assert.strictEqual(cookieFrom(jsonRes), undefined);
+
+    const htmlRes = await request(app).post('/admin/login').type('form')
+      .set('Accept', 'text/html')
+      .send({ username: 'admin', password: 'wrong-password' });
+    assert.strictEqual(htmlRes.status, 401);
+    assert.match(htmlRes.headers['content-type'], /text\/html/);
+    assert.match(htmlRes.text, /<p class="error" role="alert">Invalid credentials<\/p>/);
+  });
+
   it('keeps the username after a refusal and puts the cursor on the password', async () => {
     const res = await request(app).post('/admin/login').type('form')
+      .set('Accept', 'text/html')
       .send({ username: 'ad"min<x>', password: 'wrong-password' });
     assert.strictEqual(res.status, 401);
 
@@ -202,6 +221,7 @@ describe('admin login', () => {
 
   it('announces the refusal to a screen reader', async () => {
     const res = await request(app).post('/admin/login').type('form')
+      .set('Accept', 'text/html')
       .send({ username: 'admin', password: 'wrong-password' });
     assert.match(res.text, /<p class="error" role="alert">Invalid credentials<\/p>/);
   });
