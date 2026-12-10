@@ -45,6 +45,11 @@ function validateOrigins(origins) {
   return null;
 }
 
+function validateDescription(description) {
+  if (description === undefined || description === null || typeof description === 'string') return null;
+  return invalidRequest('Field "description" must be a string, or null for none');
+}
+
 function validateSpendLimit(limit) {
   if (limit === undefined || limit === null) return null;
   if (typeof limit !== 'number' || !Number.isFinite(limit) || limit <= 0) {
@@ -88,13 +93,13 @@ router.post('/keys', (req, res) => {
   const expiryError = validateExpiresAt(expires_at, { future: true });
   if (expiryError) return sendError(res, expiryError, req.requestId);
 
-  const fieldError = validateOrigins(origins) || validateSpendLimit(spend_limit_usd);
+  const fieldError = validateOrigins(origins) || validateSpendLimit(spend_limit_usd) || validateDescription(description);
   if (fieldError) return sendError(res, fieldError, req.requestId);
 
   try {
     const client = createClient({
       name: name.trim(), rpm, models, origins, spend_limit_usd,
-      expires_at, description: typeof description === 'string' ? (description.trim() || null) : null,
+      expires_at, description: description?.trim() || null,
     });
     insertAuditLog({ action: 'created', resource: 'key', resource_id: client.id, details: client.name });
     res.status(201).json({
@@ -149,7 +154,7 @@ router.patch('/keys/:id', (req, res) => {
   const expiryError = validateExpiresAt(expires_at, { future: false });
   if (expiryError) return sendError(res, expiryError, req.requestId);
 
-  const fieldError = validateOrigins(origins) || validateSpendLimit(spend_limit_usd);
+  const fieldError = validateOrigins(origins) || validateSpendLimit(spend_limit_usd) || validateDescription(description);
   if (fieldError) return sendError(res, fieldError, req.requestId);
 
   const fields = {
@@ -160,7 +165,7 @@ router.patch('/keys/:id', (req, res) => {
     spend_limit_usd,
     active,
     expires_at,
-    description: description !== undefined ? (typeof description === 'string' ? (description.trim() || null) : null) : undefined,
+    description: description !== undefined ? (description?.trim() || null) : undefined,
   };
   if (Object.values(fields).every((value) => value === undefined)) {
     return sendError(res, invalidRequest('Nothing to update: send at least one field to change'), req.requestId);

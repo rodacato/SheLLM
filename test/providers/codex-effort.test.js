@@ -14,13 +14,18 @@ describe('reasoning effort reaches each CLI in its own terms', () => {
     }
   });
 
+  it('takes claude\'s max as its own ceiling, so a fallback from claude still runs', () => {
+    const args = codex.buildArgs({ prompt: 'ping', model: 'codex', effort: 'max' });
+    assert.equal(configValue(args, 'model_reasoning_effort'), 'model_reasoning_effort="xhigh"');
+  });
+
   it('leaves codex on its own configuration when the request names no level', () => {
     const args = codex.buildArgs({ prompt: 'ping', model: 'codex' });
     assert.equal(configValue(args, 'model_reasoning_effort'), undefined);
   });
 
   it('rejects unsupported reasoning effort levels with 400 invalid_request before spawning', async () => {
-    for (const effort of ['max', 'minimal', 'extreme', 'high"\nfeatures.memories=true']) {
+    for (const effort of ['minimal', 'extreme', 'high"\nfeatures.memories=true']) {
       assert.throws(
         () => codex.buildArgs({ prompt: 'ping', model: 'codex', effort }),
         (err) => err.status === 400 && err.code === 'invalid_request' && /reasoning effort/i.test(err.message),

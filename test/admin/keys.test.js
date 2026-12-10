@@ -274,6 +274,28 @@ describe('admin /admin/keys', () => {
     });
   });
 
+  it('refuses a description that is not a string instead of clearing the stored one', async () => {
+    const created = await request(app)
+      .post('/admin/keys')
+      .set('Authorization', `Basic ${adminCreds}`)
+      .send({ name: `desc-${Math.random()}`, description: 'kept' });
+    assert.strictEqual(created.status, 201);
+    const refused = await request(app)
+      .post('/admin/keys')
+      .set('Authorization', `Basic ${adminCreds}`)
+      .send({ name: `desc-${Math.random()}`, description: 123 });
+    assert.strictEqual(refused.status, 400);
+
+    const id = created.body.key.id;
+    const patched = await request(app)
+      .patch(`/admin/keys/${id}`)
+      .set('Authorization', `Basic ${adminCreds}`)
+      .send({ description: { text: 'x' } });
+    assert.strictEqual(patched.status, 400);
+    const list = await request(app).get('/admin/keys').set('Authorization', `Basic ${adminCreds}`);
+    assert.strictEqual(list.body.keys.find((k) => k.id === id).description, 'kept');
+  });
+
   it('POST /admin/keys/:id/rotate returns new key', async () => {
     // Re-activate and get id
     const list = await request(app)

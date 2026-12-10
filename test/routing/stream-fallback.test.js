@@ -179,6 +179,8 @@ describe('routeStream fallback and lifecycle', () => {
     const deltas = [];
     const switched = [];
     const started = [];
+    const runningAs = [];
+    const { queue } = require('../../src/infra/queue');
 
     const result = await routeStream({
       model: 'claude-sonnet',
@@ -186,7 +188,10 @@ describe('routeStream fallback and lifecycle', () => {
       allowFallback: true,
       onStreamStart: (info) => started.push(info),
       onProvider: (info) => switched.push(info),
-      onDelta: (text) => deltas.push(text),
+      onDelta: (text) => {
+        deltas.push(text);
+        runningAs.push(queue.inFlight.map(({ provider, model }) => ({ provider, model })));
+      },
     });
 
     assert.strictEqual(result.provider, 'codex');
@@ -195,6 +200,7 @@ describe('routeStream fallback and lifecycle', () => {
     assert.deepStrictEqual(deltas, ['fallback from codex']);
     assert.deepStrictEqual(started, [{ provider: 'codex', model: 'codex' }], 'onStreamStart must receive the winning fallback provider/model');
     assert.deepStrictEqual(switched, [{ provider: 'codex', model: 'codex', original_provider: 'claude' }]);
+    assert.deepStrictEqual(runningAs, [[{ provider: 'codex', model: 'codex' }]], 'the queue reports the provider actually running');
     assert.strictEqual(cb.getCircuitState('claude').failures, 1);
   });
 

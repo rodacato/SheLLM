@@ -522,14 +522,19 @@ describe('admin-auth middleware', () => {
       assert.strictEqual(failedAttempts.size, 1);
       assert.ok(failedAttempts.has('203.0.113.1'));
 
-      // Under an active distributed flood, map size stays bounded at MAX_TRACKED_IPS.
+      // Under an active distributed flood the table stays bounded and fails closed for new IPs,
+      // so rotating sources cannot evict a locked-out one.
+      const { isRateLimited } = require('../../src/middleware/admin-auth');
       failedAttempts.clear();
-      for (let i = 0; i < MAX_TRACKED_IPS + 25; i++) {
-        recordFailedAttempt(`192.0.2.${i}`, now);
+      for (let a = 0; a < 5; a++) recordFailedAttempt('192.0.2.0', now);
+      assert.ok(isRateLimited('192.0.2.0') > 0);
+      for (let i = 1; i < MAX_TRACKED_IPS + 25; i++) {
+        recordFailedAttempt(`10.1.${Math.floor(i / 256)}.${i % 256}`, now);
       }
       assert.strictEqual(failedAttempts.size, MAX_TRACKED_IPS);
-      assert.strictEqual(failedAttempts.has('192.0.2.0'), false, 'oldest active IP was evicted to cap memory');
-      assert.strictEqual(failedAttempts.has(`192.0.2.${MAX_TRACKED_IPS + 24}`), true);
+      assert.ok(isRateLimited('192.0.2.0') > 0, 'a locked-out IP stays locked out');
+      assert.ok(isRateLimited('203.0.113.99') > 0, 'an untracked IP is refused while the table is full');
+      assert.strictEqual(isRateLimited('10.1.0.1'), 0, 'a tracked IP under the limit still gets through');
     });
   });
 });
