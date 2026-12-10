@@ -44,7 +44,7 @@ function dimmedTextOnItsSurface(colours) {
     if (close) { if (stack.length > 1) stack.pop(); continue; }
     const selfClosing = /\/$/.test(attrs) || ['br', 'img', 'input', 'meta', 'link', 'hr'].includes(tag.toLowerCase());
 
-    const cls = (/\bclass="([^"]*)"/.exec(attrs) || [, ''])[1];
+    const cls = (/\bclass="([^"]*)"/.exec(attrs) || [null, ''])[1];
     const named = (/\bbg-(surface[\w-]*)\b/.exec(cls) || [])[1];
     const surface = named && colours.has(named) ? colours.get(named) : stack[stack.length - 1];
     if (named && colours.has(named)) resolved += 1;

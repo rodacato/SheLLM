@@ -70,7 +70,7 @@
   }
 
   function sseLine(item, api) {
-    if (item.data === '[DONE]') return `<span class="m">data:</span> [DONE]`;
+    if (item.data === '[DONE]') return '<span class="m">data:</span> [DONE]';
     if (api === 'openai') {
       const choice = item.data.choices[0];
       const shown = choice.finish_reason ? { delta: choice.delta, finish_reason: choice.finish_reason } : { delta: choice.delta };
@@ -183,9 +183,8 @@
   function argvLines(argv) {
     const quote = (t) => (t === '' || /[{}"\s]/.test(t) ? `'${t}'` : t);
     const lines = [];
-    let i = 0;
     lines.push(`<span class="m">$</span> ${esc(argv[0])} ${esc(argv[1])}`);
-    for (i = 2; i < argv.length; i++) {
+    for (let i = 2; i < argv.length; i++) {
       const flag = argv[i];
       const next = argv[i + 1];
       const takesValue = flag.startsWith('-') && next !== undefined && !next.startsWith('-');

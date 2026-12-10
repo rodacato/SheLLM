@@ -1,8 +1,18 @@
 # ADR-0001 — Baseline: what SheLLM is and the decisions behind it
 
-- **Status:** accepted
+- **Status:** accepted · amended 2026-12-10
 - **Date:** 2026-09-18 (records decisions taken from 2026-02 onwards)
 - **Supersedes:** `ROADMAP.md`, deleted in the same change
+- **Amended by:** [ADR-0002](./0002-cli-internal-tools-off.md), 2026-09-19 — one-shot requests run
+  with the CLI's internal tools off.
+- **Amended by:** [ADR-0003](./0003-release-and-update-cycle.md), 2026-09-19 — confined systemd
+  checkout, tag-based releases via CI, build identity, and an out-of-process root updater.
+- **Amended by:** [ADR-0004](./0004-backup-is-a-command.md), 2026-09-20 — corrects "a single file,
+  backup is `cp`": SQLite runs in WAL mode and snapshots go through `shellm backup`.
+- **Amended by:** [ADR-0005](./0005-model-catalog-from-the-clis.md), 2026-09-20 — the model catalog
+  is read from the CLIs rather than maintained by hand.
+- **Amended by:** [ADR-0006](./0006-spawn-per-request-stays.md), 2026-09-21 — drops the planned warm
+  pool after server measurement; spawn-per-request stays permanently.
 
 ## Context
 
@@ -62,3 +72,25 @@ The prompt-injection guard, per-client safety levels, the generic HTTP provider 
 model registry table with `SHELLM_ALIASES`, settings stored in SQLite, the Docker image, the
 landing page and its screenshot tooling, and the playground and live-terminal dashboard pages.
 Each was built for a user this project does not have; the history is in git.
+
+## Amendment, 2026-12-10
+
+Several shipped changes refined the baseline above while keeping its load-bearing decisions intact:
+
+- **Runtime dependencies (now 5, up from 3):** `yaml` was added for the hand-kept model limits
+  manifest ([ADR-0009](./0009-model-limits-manifest.md)), and `prom-client` was added for optional
+  Prometheus scraping on `GET /metrics` (`v1.25.0`, gated by `METRICS_TOKEN`).
+- **Admin authentication:** browser sign-in uses signed HTTP-only session cookies alongside HTTP
+  Basic for programmatic callers; no third auth mechanism was introduced.
+- **CLI surface (`v1.20.0`):** daemon mode (`start -d`, `stop`, `restart`, `logs`) was removed.
+  `shellm start` runs in the foreground only and systemd owns the background process. `backup`
+  ([ADR-0004](./0004-backup-is-a-command.md)) and `config`
+  ([ADR-0008](./0008-configuration-schema-in-code.md)) were added, leaving `init`, `doctor`,
+  `start`, `status`, `update`, `backup`, `config`, `version`, and `help`.
+- **Optional native HTTPS (`v1.10.0`):** setting both `SHELLM_TLS_CERT` and `SHELLM_TLS_KEY` serves
+  HTTPS (HTTP/1.1) directly from Node; loopback behind a proxy or tunnel remains the default.
+- **Image inputs (`v1.13.0`):** `POST /v1/chat/completions` accepts base64 `data:` images, bounded
+  by `SHELLM_MAX_CHAT_BODY_BYTES`, `SHELLM_MAX_IMAGES`, and `SHELLM_MAX_IMAGE_BYTES` after key auth.
+- **Landing page and Playground:** the static landing page returned under `site/` (with recorded
+  request replay in `site/inspector.js`, still with no build step), and an admin Playground page
+  returned inside the dashboard.

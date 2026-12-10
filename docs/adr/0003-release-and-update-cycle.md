@@ -1,10 +1,13 @@
 # ADR-0003 — The running build identifies itself, arrives by tag, and is replaced by a component the service cannot become
 
-- **Status:** accepted
+- **Status:** accepted · amended 2026-12-10
 - **Date:** 2026-09-19
 - **Amended by:** [ADR-0004](./0004-backup-is-a-command.md), 2026-09-20 — the pre-update snapshot
   moved from the runner into `shellm update`. Every mention of the runner snapshotting below is
   historical; the marked notes say where.
+- **Amended by:** [ADR-0010](./0010-update-is-judged-by-what-the-service-serves.md), 2026-09-27 —
+  the update gate checks what the service actually serves (`/admin/health`), and every failure
+  during the sequence rolls back rather than only a failed health check.
 - **Amends:** ADR-0001's deployment description. Supersedes the manual upgrade documented in
   `docs/guides/deployment.md` and the seven-step local release in `docs/guides/releasing.md`,
   both of which stay in force until the pieces below ship.
@@ -426,3 +429,11 @@ real published release, which is bounded further by refusing downgrades and unkn
 One host, one operator, one consumer. Nothing here assumes a fleet, adds a tool, or changes how
 requests are served. The CLI binaries stay official and unmodified, and the service still binds to
 loopback behind a tunnel.
+
+## Amendment, 2026-12-10
+
+The rejection of `GET /metrics` in "What was rejected" above no longer holds. Prometheus scraping
+shipped in `v1.25.0` via `prom-client`: `GET /metrics` requires a bearer token (`METRICS_TOKEN`)
+and answers `404` when unset, so hosts without a scraper expose no extra surface. Metrics carry
+provider and model labels only — never client names, API keys, or prompt content — and the
+provider-transition webhook remains unchanged.

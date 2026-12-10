@@ -14,9 +14,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Advisory: the minimum in `npm run test:coverage` reports without failing the check.
-  # Set to "true" to make a coverage drop block a merge.
-  COVERAGE_BLOCKING: "false"
+  # Enforced: a coverage drop below the minimums in `npm run test:coverage` blocks a merge.
+  # Set to "false" to fall back to advisory reporting without running the suite twice.
+  COVERAGE_BLOCKING: "true"
 
 jobs:
   test:

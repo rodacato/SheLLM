@@ -150,7 +150,7 @@ describe('the sign-in screen moves only by transform', () => {
   });
 
   it('still stops every loop under prefers-reduced-motion', () => {
-    const query = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n  \}/.exec(style);
+    const query = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n {2}\}/.exec(style);
     assert.ok(query, 'the sign-in page stopped answering prefers-reduced-motion');
     assert.match(query[1], /\.crt-grid, \.crt-glow, \.cursor::after\s*\{\s*animation:\s*none/);
     assert.match(query[1], /\.crt-sweep\s*\{\s*display:\s*none/);

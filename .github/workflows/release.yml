@@ -63,7 +63,7 @@ jobs:
         run: |
           BRANCH="release/v$VERSION"
           git checkout -b "$BRANCH"
-          git add package.json package-lock.json CHANGELOG.md
+          git add package.json package-lock.json CHANGELOG.md docs/api/openapi.yaml docs/api/bundled.json
           git commit -m "chore(release): v$VERSION"
           git push origin "$BRANCH:$BRANCH"
 

@@ -115,9 +115,9 @@ node --experimental-test-module-mocks --test test/providers/claude.test.js
 
 ### Coverage
 
-`npm run test:coverage` writes `coverage/lcov.info` and reports against a minimum. CI runs it on
-every pull request, and it warns rather than failing — set `COVERAGE_BLOCKING` to `true` in
-`.github/workflows/ci.yml` to make a drop block a merge.
+`npm run test:coverage` writes `coverage/lcov.info` and enforces the minimum thresholds. CI runs
+it on every pull request with `COVERAGE_BLOCKING` set to `true` in `.github/workflows/ci.yml`, so
+a coverage drop blocks a merge.
 
 The figure only counts files a test loads. The dashboard's browser scripts run through
 `vm.runInContext`, which Node's coverage does not instrument, so they are exercised and still

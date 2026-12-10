@@ -62,7 +62,7 @@ function startFakeShellm() {
     const raw = await readBody(req);
     if (raw.length > 256 * 1024) return apiError(res, url.pathname, 413, 'invalid_request', 'payload too large');
 
-    let body = {};
+    let body;
     try {
       body = JSON.parse(raw);
     } catch { return apiError(res, url.pathname, 400, 'invalid_request', 'bad json'); }

@@ -146,7 +146,7 @@ function formatEntry(version, date, groups, breaking) {
 function syncSpecVersion(next) {
   const specPath = join(ROOT, 'docs/api/openapi.yaml');
   const spec = readFileSync(specPath, 'utf8');
-  writeFileSync(specPath, spec.replace(/^  version: .+$/m, `  version: ${next}`), 'utf8');
+  writeFileSync(specPath, spec.replace(/^ {2}version: .+$/m, `  version: ${next}`), 'utf8');
 
   const bundlePath = join(ROOT, 'docs/api/bundled.json');
   const bundle = JSON.parse(readFileSync(bundlePath, 'utf8'));
