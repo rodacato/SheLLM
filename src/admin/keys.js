@@ -16,11 +16,18 @@ const router = Router();
 // Auth reads the value with parseInstant (UTC when it carries no zone) and the expiry pruner with
 // SQLite's datetime(), which reads only ISO 8601, so both must be able to read what is stored. An
 // edit may resend a past date: the dashboard sends an expired key's date back with any change.
-const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?(Z|[+-]\d{2}:\d{2})?$/;
+// SQLite reads a zone only after a time, and both readers roll an impossible day into the next month.
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+
+function isCalendarDate(value) {
+  const [y, m, d] = value.slice(0, 10).split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
 
 function validateExpiresAt(value, { future }) {
   if (value === undefined || value === null) return null;
-  const instant = typeof value === 'string' && ISO_INSTANT.test(value) ? parseInstant(value) : null;
+  const instant = typeof value === 'string' && ISO_INSTANT.test(value) && isCalendarDate(value) ? parseInstant(value) : null;
   if (!instant) return invalidRequest('Field "expires_at" must be an ISO 8601 date-time, read as UTC when it has no offset');
   if (future && instant <= new Date()) return invalidRequest('Field "expires_at" must be in the future');
   return null;
