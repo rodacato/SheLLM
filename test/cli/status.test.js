@@ -70,4 +70,37 @@ describe('shellm status', () => {
       else process.env.SHELLM_TLS_KEY = prevKey;
     }
   });
+
+  it('normalizes wildcard bind hosts 0.0.0.0 and :: to loopback in baseUrl', () => {
+    const { baseUrl } = require('../../src/cli/status');
+    const prevHost = process.env.HOST;
+    const prevCert = process.env.SHELLM_TLS_CERT;
+    const prevKey = process.env.SHELLM_TLS_KEY;
+    try {
+      delete process.env.SHELLM_TLS_CERT;
+      delete process.env.SHELLM_TLS_KEY;
+
+      process.env.HOST = '0.0.0.0';
+      assert.match(baseUrl(), /^http:\/\/127\.0\.0\.1:\d+$/);
+
+      process.env.HOST = '::';
+      assert.match(baseUrl(), /^http:\/\/\[::1\]:\d+$/);
+
+      process.env.SHELLM_TLS_CERT = '/tmp/cert.pem';
+      process.env.SHELLM_TLS_KEY = '/tmp/key.pem';
+
+      process.env.HOST = '0.0.0.0';
+      assert.match(baseUrl(), /^https:\/\/127\.0\.0\.1:\d+$/);
+
+      process.env.HOST = '::';
+      assert.match(baseUrl(), /^https:\/\/\[::1\]:\d+$/);
+    } finally {
+      if (prevHost === undefined) delete process.env.HOST;
+      else process.env.HOST = prevHost;
+      if (prevCert === undefined) delete process.env.SHELLM_TLS_CERT;
+      else process.env.SHELLM_TLS_CERT = prevCert;
+      if (prevKey === undefined) delete process.env.SHELLM_TLS_KEY;
+      else process.env.SHELLM_TLS_KEY = prevKey;
+    }
+  });
 });

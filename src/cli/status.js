@@ -3,8 +3,11 @@
 const { CONFIG_FILE } = require('./paths');
 const config = require('../config');
 
+const WILDCARD_LOOPBACK = { '0.0.0.0': '127.0.0.1', '::': '::1' };
+
 function baseUrl() {
-  const host = config.get('HOST')[0];
+  const rawHost = config.get('HOST')[0];
+  const host = WILDCARD_LOOPBACK[rawHost] || rawHost;
   const scheme = config.get('SHELLM_TLS_CERT') && config.get('SHELLM_TLS_KEY') ? 'https' : 'http';
   return `${scheme}://${host.includes(':') ? `[${host}]` : host}:${config.get('PORT')}`;
 }

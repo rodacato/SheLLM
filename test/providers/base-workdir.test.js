@@ -73,6 +73,49 @@ describe('CLI working directory', () => {
     assert.ok(cleared.includes(scheduled[0]), 'SIGKILL escalation timer was not cleared after SIGTERM exit');
   });
 
+  it('kills a stdio-closed grandchild that ignores SIGTERM immediately when timed-out parent closes', async () => {
+    const parentScript = `
+      const { spawn } = require('node:child_process');
+      const child = spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+      process.stdout.write(String(child.pid));
+      setInterval(() => {}, 1000);
+    `;
+    const err = await execute('node', ['-e', parentScript], { timeout: 250 }).catch((e) => e);
+    assert.strictEqual(err.timeout, true);
+    const childPid = Number(err.stdout.trim());
+    assert.ok(Number.isInteger(childPid) && childPid > 0, `expected grandchild pid, got ${JSON.stringify(err.stdout)}`);
+
+    const alive = () => { try { process.kill(childPid, 0); return true; } catch { return false; } };
+    for (let i = 0; i < 50 && alive(); i++) await sleep(10);
+    const survived = alive();
+    if (survived) process.kill(childPid, 'SIGKILL');
+    assert.ok(!survived, `grandchild ${childPid} survived after timed-out parent closed`);
+  });
+
+  it('kills a stdio-closed grandchild that ignores SIGTERM immediately when timed-out stream closes', async () => {
+    const parentScript = `
+      const { spawn } = require('node:child_process');
+      const child = spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+      process.stdout.write(String(child.pid));
+      setInterval(() => {}, 1000);
+    `;
+    let out = '';
+    await assert.rejects(async () => {
+      for await (const event of executeStream('node', ['-e', parentScript], { timeout: 250 })) {
+        if (event.type === 'chunk') out += event.data;
+      }
+    }, (err) => err.timeout === true);
+
+    const childPid = Number(out.trim());
+    assert.ok(Number.isInteger(childPid) && childPid > 0, `expected grandchild pid, got ${JSON.stringify(out)}`);
+
+    const alive = () => { try { process.kill(childPid, 0); return true; } catch { return false; } };
+    for (let i = 0; i < 50 && alive(); i++) await sleep(10);
+    const survived = alive();
+    if (survived) process.kill(childPid, 'SIGKILL');
+    assert.ok(!survived, `grandchild ${childPid} survived after timed-out stream closed`);
+  });
+
   it('streams from outside the repository and cleans up', async () => {
     let workdir = '';
     for await (const event of executeStream('node', PRINT_CWD)) {
