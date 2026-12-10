@@ -18,13 +18,13 @@ src/
 ├── errors.js          # Error factories, and sendApiError, which picks the response shape by path
 ├── cli.js             # The `shellm` command; one file per subcommand under cli/
 ├── config/            # Every setting and its default (ADR-0008)
-├── api/v1/            # OpenAI and Anthropic handlers: validate, translate, stream, shape usage
-├── routing/           # Model to provider, availability checks, queue, fallback
+├── api/v1/            # OpenAI and Anthropic handlers, plus shared dispatch in dispatch.js
+├── routing/           # Model to provider, availability checks, queue, fallback (buffered & stream)
 ├── providers/         # One adapter per CLI, plus the subprocess runner they share
 ├── infra/             # Queue, circuit breaker, stream slots, health, metrics, model catalog,
 │                      # limits and prices, the updater behind /admin/update
 ├── middleware/        # Auth, admin auth, CORS, request id, logging, error handler
-├── db/                # SQLite: one module per table group, the migration runner and its files
+├── db/                # SQLite: connection lifecycle (connection.js), table modules, migrations
 ├── lib/               # Logger, SSE writers, token redaction, shared helpers
 ├── catalog/           # Baked model list, used when the CLIs cannot be asked
 └── admin/             # Dashboard routes, server-side views, and the browser app in public/
@@ -33,9 +33,17 @@ src/
 The modules a newcomer needs first:
 
 - `src/routing/engines.js` — the provider registry. Everything that dispatches reads it.
-- `src/routing/index.js` — `route()`, the non-streaming path: select, enqueue, call, record.
+- `src/api/v1/dispatch.js` — shared buffered (`dispatchBuffered`) and streaming (`dispatchStream`)
+  lifecycle used by both `/v1/chat/completions` and `/v1/messages` (headers, client disconnect
+  abort, SSE framing, usage/cost locals, and error mapping).
+- `src/routing/index.js` — `route()` and `routeStream()`: select provider, enforce queue and stream
+  slots, run fallback (streams stop falling back after the first delta), call the CLI, and record
+  circuit-breaker outcomes.
 - `src/providers/base.js` — the only place a subprocess is spawned. It builds the minimal
   environment and the per-request temp directory, and captures `PATH` when it loads.
+- `src/db/connection.js` — SQLite connection lifecycle (`initDb`, `getDb`, `closeDb`), WAL pragmas,
+  migrations, and daily pruning; table modules import it directly while `src/db/index.js` re-exports
+  everything.
 - `src/config/schema.js` — every setting, its default and whether it reloads live.
 - `src/infra/health.js` — the probes that decide whether a provider is authenticated.
 
@@ -52,17 +60,17 @@ HTTP request
 middleware chain (src/app.js, order below)
   │
   ▼
-handler (api/v1/)
-  validate the body, check the key's model list, sanitize prompt and system
+handler (api/v1/) → api/v1/dispatch.js
+  validate the body, check the key's model list, sanitize prompt and system,
+  then dispatchBuffered() or dispatchStream() owns headers, abort, SSE and usage locals
   │
   ▼
-routing/index.js: route()        (streams take the same steps in the handler,
-  1. selectProvider(model)        and also hold a stream slot inside the queue slot)
-       resolveProvider()          model name to engine
-       checkProviderAvailability  enabled? authenticated? circuit allows it?
-  2. queue.enqueue()              concurrency gate, 429 when the queue is full
-  3. provider.chat()              spawn the CLI
-  4. recordSuccess/Failure        circuit breaker; a 4xx is not the provider's failure
+routing/index.js: route() / routeStream()
+  1. selectProvider(model)        resolveProvider() + checkProviderAvailability
+     (with fallback candidates when enabled; streams stop falling back after the first delta)
+  2. queue.enqueue()              concurrency gate, 429 when full (streams also hold a stream slot)
+  3. provider.chat() / chatStream()  spawn the CLI
+  4. recordSuccess/Failure        circuit breaker; a 4xx or abort is not the provider's failure
   │
   ▼
 provider (providers/)
@@ -183,8 +191,11 @@ subscription (see the README's fair-use section). Then:
 
 ## Persistence
 
-SQLite through better-sqlite3, synchronous, one module per table group under `src/db/`. Client
-keys are stored as HMAC-SHA256; a legacy SHA-256 key is upgraded on its next successful auth.
+SQLite through better-sqlite3, synchronous, one module per table group under `src/db/`.
+`src/db/connection.js` owns the connection lifecycle (`initDb`, `getDb`, `closeDb`), pragmas, and
+daily pruning; domain modules import it directly to avoid circular dependencies while
+`src/db/index.js` remains the barrel re-export. Client keys are stored as HMAC-SHA256; a legacy
+SHA-256 key is upgraded on its next successful auth.
 
 Migrations in `src/db/migrations/` run on every start. `src/db/migrate.js` applies a file one
 statement at a time inside a single transaction: a `duplicate column` error is ignored for an

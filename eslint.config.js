@@ -1,5 +1,82 @@
 'use strict';
 
+// Built-in ESLint recommended rules are listed explicitly rather than pulling in @eslint/js
+// as an extra devDependency. Rules that currently conflict with deferred cleanup
+// (no-control-regex, no-useless-assignment, preserve-caught-error) are omitted until cleared.
+const RECOMMENDED_RULES = {
+  'constructor-super': 'error',
+  'for-direction': 'error',
+  'getter-return': 'error',
+  'no-async-promise-executor': 'error',
+  'no-case-declarations': 'error',
+  'no-class-assign': 'error',
+  'no-compare-neg-zero': 'error',
+  'no-cond-assign': 'error',
+  'no-const-assign': 'error',
+  'no-constant-binary-expression': 'error',
+  'no-constant-condition': 'error',
+  'no-debugger': 'error',
+  'no-delete-var': 'error',
+  'no-dupe-args': 'error',
+  'no-dupe-class-members': 'error',
+  'no-dupe-else-if': 'error',
+  'no-dupe-keys': 'error',
+  'no-duplicate-case': 'error',
+  'no-empty': 'error',
+  'no-empty-character-class': 'error',
+  'no-empty-pattern': 'error',
+  'no-empty-static-block': 'error',
+  'no-ex-assign': 'error',
+  'no-extra-boolean-cast': 'error',
+  'no-fallthrough': 'error',
+  'no-func-assign': 'error',
+  'no-global-assign': 'error',
+  'no-import-assign': 'error',
+  'no-invalid-regexp': 'error',
+  'no-irregular-whitespace': 'error',
+  'no-loss-of-precision': 'error',
+  'no-misleading-character-class': 'error',
+  'no-new-native-nonconstructor': 'error',
+  'no-nonoctal-decimal-escape': 'error',
+  'no-obj-calls': 'error',
+  'no-octal': 'error',
+  'no-prototype-builtins': 'error',
+  'no-redeclare': 'error',
+  'no-regex-spaces': 'error',
+  'no-self-assign': 'error',
+  'no-self-compare': 'error',
+  'no-setter-return': 'error',
+  'no-shadow-restricted-names': 'error',
+  'no-sparse-arrays': 'error',
+  'no-this-before-super': 'error',
+  'no-unassigned-vars': 'error',
+  'no-undef': 'error',
+  'no-unexpected-multiline': 'error',
+  'no-unreachable': 'error',
+  'no-unsafe-finally': 'error',
+  'no-unsafe-negation': 'error',
+  'no-unsafe-optional-chaining': 'error',
+  'no-unused-labels': 'error',
+  'no-unused-private-class-members': 'error',
+  'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' }],
+  'no-useless-backreference': 'error',
+  'no-useless-catch': 'error',
+  'no-useless-escape': 'error',
+  'no-with': 'error',
+  'require-yield': 'error',
+  'use-isnan': 'error',
+  'valid-typeof': 'error',
+};
+
+const RULES = {
+  ...RECOMMENDED_RULES,
+  'semi': ['error', 'always'],
+  'quotes': ['error', 'single', { avoidEscape: true }],
+  'eqeqeq': ['error', 'always', { null: 'ignore' }],
+  'no-var': 'error',
+  'prefer-const': ['error', { destructuring: 'all' }],
+};
+
 module.exports = [
   {
     files: ['src/**/*.js', 'test/**/*.js', 'scripts/**/*.js'],
@@ -34,15 +111,7 @@ module.exports = [
         afterEach: 'readonly',
       },
     },
-    rules: {
-      'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' }],
-      'no-undef': 'error',
-      'semi': ['error', 'always'],
-      'quotes': ['error', 'single', { avoidEscape: true }],
-      'eqeqeq': ['error', 'always', { null: 'ignore' }],
-      'no-var': 'error',
-      'prefer-const': ['error', { destructuring: 'all' }],
-    },
+    rules: RULES,
   },
   {
     // Admin frontend — functions are referenced via Alpine x-data, not JS imports
@@ -61,6 +130,7 @@ module.exports = [
         setInterval: 'readonly',
         clearInterval: 'readonly',
         setTimeout: 'readonly',
+        clearTimeout: 'readonly',
         AbortController: 'readonly',
         URLSearchParams: 'readonly',
         EventSource: 'readonly',
@@ -70,7 +140,19 @@ module.exports = [
         getComputedStyle: 'readonly',
         FileReader: 'readonly',
         createImageBitmap: 'readonly',
-        // Shared app globals (loaded via separate <script> tags)
+        Chart: 'readonly',
+      },
+    },
+    rules: {
+      'no-unused-vars': 'off',
+    },
+  },
+  {
+    // Shared helpers defined in app.js and consumed by sibling dashboard scripts via <script> tags
+    files: ['src/admin/public/**/*.js'],
+    ignores: ['src/admin/public/js/app.js', 'src/admin/public/sw.js'],
+    languageOptions: {
+      globals: {
         API_BASE: 'readonly',
         HEALTH_URL: 'readonly',
         apiFetch: 'readonly',
@@ -105,11 +187,7 @@ module.exports = [
         storedInterval: 'readonly',
         storeInterval: 'readonly',
         spinnerRemaining: 'readonly',
-        Chart: 'readonly',
       },
-    },
-    rules: {
-      'no-unused-vars': 'off',
     },
   },
   {
@@ -125,6 +203,26 @@ module.exports = [
         URL: 'readonly',
       },
     },
+  },
+  {
+    // Landing page inspector — browser script, no Node globals
+    files: ['site/inspector.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'script',
+      globals: {
+        window: 'readonly',
+        document: 'readonly',
+        fetch: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+        matchMedia: 'readonly',
+        getComputedStyle: 'readonly',
+        addEventListener: 'readonly',
+        IntersectionObserver: 'readonly',
+      },
+    },
+    rules: RULES,
   },
   {
     ignores: ['node_modules/', 'docs/', '*.config.js'],

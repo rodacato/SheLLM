@@ -1,6 +1,6 @@
 # ADR-0007 — The installed dashboard is a launcher, not an offline application
 
-- **Status:** accepted, amended 2026-10-28 (see [Changelog](#changelog))
+- **Status:** accepted · amended 2026-10-28
 - **Date:** 2026-09-23
 - **Context:** retires `docs/PWA-AUDIT.md`, the finding register this decision came out of. That
   document's fourteen findings all landed; what outlives them is the position below.
@@ -51,10 +51,10 @@ cache makes a warm load instant — which is the launcher's whole point.
 - `design/DECISIONS.md` **D20** stays open on its own terms: the sign-in page's nine palette
   aliases are a design call, not a consequence of this one.
 
-## Changelog
+## Amendment, 2026-10-28
 
-- **2026-10-28** — Context corrected: it said none of the CDN dependencies is cached. Since
-  `fd82ec8` (2026-09-27) the service worker precaches them, best effort, so the offline banner
-  can render; `af69c4b` fetches the scripts pinned with integrity in CORS mode, because an opaque
-  copy fails the check. The decision is unchanged: every number still comes from the gateway, so
-  the install remains a launcher and not an offline application.
+Context corrected: it said none of the CDN dependencies is cached. Since `fd82ec8` (2026-09-27) the
+service worker precaches them, best effort, so the offline banner can render; `af69c4b` fetches the
+scripts pinned with integrity in CORS mode, because an opaque copy fails the check. The decision is
+unchanged: every number still comes from the gateway, so the install remains a launcher and not an
+offline application.
