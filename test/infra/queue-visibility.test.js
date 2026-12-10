@@ -129,6 +129,23 @@ describe('the SSE lines a waiting stream writes', () => {
     assert.equal(res.written[0], ': queued position=1\n\n');
     assert.doesNotMatch(res.written[0], /^data:/);
   });
+
+  it('writes nothing once the response has ended and stops on close', async () => {
+    const res = { ...fakeRes(), writableEnded: true };
+    const stop = announceQueued(res, 1, 5);
+    await new Promise((r) => setTimeout(r, 25));
+    stop();
+    assert.deepEqual(res.written, []);
+
+    const live = fakeRes();
+    let onClose;
+    live.on = (event, fn) => { if (event === 'close') onClose = fn; };
+    announceQueued(live, 2, 5);
+    onClose();
+    const atClose = live.written.length;
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(live.written.length, atClose);
+  });
 });
 
 describe('the keepalive a running stream writes', () => {

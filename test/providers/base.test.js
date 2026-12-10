@@ -1,6 +1,6 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { execute, stripNonPrintable } = require('../../src/providers/base');
+const { execute, executeStream, stripNonPrintable, activeChildren, killActiveChildren } = require('../../src/providers/base');
 
 describe('base execute', () => {
   it('resolves with stdout/stderr/duration_ms on success', async () => {
@@ -66,6 +66,56 @@ describe('base execute', () => {
       'process.stdout.write(process.env.NO_COLOR || "")',
     ]);
     assert.strictEqual(result.stdout, '1');
+  });
+
+  it('rejects immediately with AbortError when signal is already aborted', async () => {
+    const ac = new AbortController();
+    ac.abort('already gone');
+    await assert.rejects(
+      () => execute('sleep', ['10'], { signal: ac.signal }),
+      (err) => err.name === 'AbortError' && err.aborted === true,
+    );
+    assert.strictEqual(activeChildren.size, 0);
+  });
+
+  it('aborts a running subprocess on signal and cleans up activeChildren', async () => {
+    const ac = new AbortController();
+    const run = execute('sleep', ['30'], { timeout: 10000, signal: ac.signal });
+    assert.strictEqual(activeChildren.size, 1);
+
+    ac.abort();
+    await assert.rejects(() => run, (err) => err.name === 'AbortError');
+
+    for (let i = 0; i < 50 && activeChildren.size > 0; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.strictEqual(activeChildren.size, 0);
+  });
+
+  it('killActiveChildren terminates lingering detached children', async () => {
+    const run = execute('sleep', ['30'], { timeout: 10000 });
+    assert.strictEqual(activeChildren.size, 1);
+
+    killActiveChildren('SIGTERM');
+    await assert.rejects(() => run);
+    assert.strictEqual(activeChildren.size, 0);
+  });
+
+  it('executeStream cleans up subprocess on early iterator exit', async () => {
+    const gen = executeStream('node', [
+      '-e',
+      'setInterval(() => process.stdout.write("tick\\n"), 20)',
+    ], { timeout: 10000 });
+
+    const first = await gen.next();
+    assert.strictEqual(first.value.type, 'chunk');
+    assert.strictEqual(activeChildren.size, 1);
+
+    await gen.return();
+    for (let i = 0; i < 50 && activeChildren.size > 0; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.strictEqual(activeChildren.size, 0);
   });
 });
 

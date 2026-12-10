@@ -84,12 +84,20 @@ function imageFile(image) {
   return `image-${image.number}.${EXTENSIONS[image.media_type]}`;
 }
 
+const EFFORTS = ['low', 'medium', 'high', 'xhigh'];
+
 function buildArgs({ parts, response_format, model, effort }) {
   // Memories would carry one client's prompts into another's; pinned off whatever config.toml says.
   const args = ['exec', '--ephemeral', '--skip-git-repo-check', '-s', 'read-only', '--json', '-c', 'features.memories=false'];
   if (cliModel(model)) args.push('-m', cliModel(model));
-  // Without a level codex keeps its own configuration's.
-  if (effort) args.push('-c', `model_reasoning_effort="${effort}"`);
+  // Without a level codex keeps its own configuration's. Reject unsupported levels here (400)
+  // rather than interpolating arbitrary values into TOML overrides or failing with 502 from the CLI.
+  if (effort != null) {
+    if (!EFFORTS.includes(effort)) {
+      throw invalidRequest(`Codex does not support reasoning effort "${effort}". Supported: ${EFFORTS.join(', ')}`);
+    }
+    args.push('-c', `model_reasoning_effort="${effort}"`);
+  }
   if (wantsSchema(response_format)) args.push('--output-schema', SCHEMA_FILE);
   const images = imagesOf(parts);
   for (const image of images) args.push('-i', imageFile(image));
@@ -194,12 +202,12 @@ function toProviderError(err, model) {
   return failure || err;
 }
 
-async function chat({ prompt, parts, system, response_format, model, effort }) {
+async function chat({ prompt, parts, system, response_format, model, effort, signal }) {
   const args = buildArgs({ prompt, parts, system, response_format, model, effort });
   const files = buildFiles({ parts, response_format });
   const input = buildPrompt({ prompt, system, response_format });
   return withLock(async () => {
-    const result = await execute('codex', args, { env: CODEX_ENV, files, input })
+    const result = await execute('codex', args, { env: CODEX_ENV, signal, files, input })
       .catch((err) => { throw toProviderError(err, model); });
     const { failure, ...parsed } = parseOutput(result.stdout, model);
     if (failure) throw failure;

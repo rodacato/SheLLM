@@ -62,7 +62,11 @@ function closeListener(listener) {
 let shuttingDown = false;
 let catalogInterval = null;
 function gracefulShutdown(server, signal) {
-  if (shuttingDown) { process.exit(1); return; }
+  if (shuttingDown) {
+    try { require('./providers/base').killActiveChildren?.('SIGKILL'); } catch { /* best-effort */ }
+    process.exit(1);
+    return;
+  }
   shuttingDown = true;
   logger.info({ event: 'shutdown', signal });
   const { stopHealthPoller } = require('./infra/health');
@@ -77,6 +81,7 @@ function gracefulShutdown(server, signal) {
 
   // Force exit after 5s if connections don't drain
   const forceTimer = setTimeout(() => {
+    try { require('./providers/base').killActiveChildren?.('SIGKILL'); } catch { /* best-effort on forced exit */ }
     try { closeDb(); } catch { /* best-effort on forced exit */ }
     shuttingDown = false;
     process.exit(1);
@@ -85,6 +90,7 @@ function gracefulShutdown(server, signal) {
 
   Promise.all(servers.map(closeListener)).then(() => {
     clearTimeout(forceTimer);
+    try { require('./providers/base').killActiveChildren?.('SIGTERM'); } catch { /* best-effort */ }
     try {
       closeDb();
     } catch (err) {

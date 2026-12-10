@@ -19,6 +19,13 @@ function jobFor(req, { stream = false } = {}) {
   return { request_id: req.requestId || null, client: req.clientName || null, path: req.path, stream };
 }
 
+function abortError(reason) {
+  const message = reason instanceof Error ? reason.message : (typeof reason === 'string' ? reason : 'Request aborted');
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
+}
+
 class RequestQueue {
   constructor(now = () => Date.now()) {
     this.running = new Map();
@@ -37,7 +44,19 @@ class RequestQueue {
     return this.active >= getMaxConcurrent() || this.pending.length > 0 ? this.pending.length + 1 : 0;
   }
 
-  async enqueue(fn, job = {}, { onQueued } = {}) {
+  async enqueue(fn, job = {}, options = {}) {
+    const jobObj = job || {};
+    const opts = options || {};
+    const signal = opts.signal ?? jobObj.signal;
+    const onQueued = opts.onQueued ?? jobObj.onQueued;
+    const cleanJob = (jobObj.signal !== undefined || jobObj.onQueued !== undefined)
+      ? Object.fromEntries(Object.entries(jobObj).filter(([k]) => k !== 'signal' && k !== 'onQueued'))
+      : jobObj;
+
+    if (signal?.aborted) {
+      throw abortError(signal.reason);
+    }
+
     const position = this.nextPosition;
     if (position > 0 && this.pending.length >= getMaxQueueDepth()) {
       logger.warn({ event: 'queue_full', active: this.active, pending: this.pending.length });
@@ -48,15 +67,37 @@ class RequestQueue {
     let id;
     if (position > 0) {
       if (onQueued) onQueued(position);
-      id = await new Promise((resolve) => this.pending.push({ resolve, job, arrivedAt }));
+      if (signal?.aborted) {
+        throw abortError(signal.reason);
+      }
+      id = await new Promise((resolve, reject) => {
+        const onAbort = () => {
+          const idx = this.pending.indexOf(entry);
+          if (idx !== -1) this.pending.splice(idx, 1);
+          reject(abortError(signal.reason));
+        };
+        const entry = {
+          resolve: (nextId) => {
+            if (signal) signal.removeEventListener('abort', onAbort);
+            resolve(nextId);
+          },
+          job: cleanJob,
+          arrivedAt,
+        };
+        if (signal) signal.addEventListener('abort', onAbort, { once: true });
+        this.pending.push(entry);
+      });
     } else {
       id = this.nextId++;
-      this.running.set(id, { startedAt: this.now(), job });
+      this.running.set(id, { startedAt: this.now(), job: cleanJob });
     }
     const queued_ms = this.now() - arrivedAt;
 
     logger.debug({ event: 'queue_dequeue', active: this.active, pending: this.pending.length });
     try {
+      if (signal?.aborted) {
+        throw abortError(signal.reason);
+      }
       return await fn({ queued_ms, position });
     } finally {
       this.running.delete(id);

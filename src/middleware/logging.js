@@ -22,8 +22,12 @@ function billableTokens(usage) {
 
 function requestLogger(req, res, next) {
   const start = Date.now();
+  let logged = false;
 
-  res.on('finish', () => {
+  function record() {
+    if (logged) return;
+    logged = true;
+
     const duration_ms = Date.now() - start;
     const entry = {
       event: 'request',
@@ -53,7 +57,7 @@ function requestLogger(req, res, next) {
     // to a provider, and counting it would skew every per-key request and cost figure.
     if (req.url.startsWith('/v1/') && req.method !== 'OPTIONS' && getDb()) {
       const usage = res.locals.usage;
-      const metrics = res.locals.metrics || {};
+      const reqMetrics = res.locals.metrics || {};
       insertRequestLog({
         request_id: req.requestId || null,
         client_name: req.clientName || null,
@@ -73,13 +77,18 @@ function requestLogger(req, res, next) {
         tokens_out: usage?.output_tokens ?? null,
         cache_write_tokens: usage?.cache_creation_input_tokens ?? null,
         cache_read_tokens: usage?.cache_read_input_tokens ?? null,
-        ttft_ms: metrics.ttft_ms ?? null,
-        api_ms: metrics.api_ms ?? null,
-        upstream_model: metrics.upstream_model ?? null,
+        ttft_ms: reqMetrics.ttft_ms ?? null,
+        api_ms: reqMetrics.api_ms ?? null,
+        upstream_model: reqMetrics.upstream_model ?? null,
         streamed: res.locals.streamed ? 1 : 0,
-        api_error_status: metrics.api_error_status ?? null,
+        api_error_status: reqMetrics.api_error_status ?? null,
       });
     }
+  }
+
+  res.on('finish', record);
+  res.on('close', () => {
+    if (!res.writableFinished) record();
   });
 
   next();
