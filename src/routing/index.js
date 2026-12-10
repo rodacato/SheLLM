@@ -131,6 +131,8 @@ async function routeStream({
     }
 
     const streamStart = Date.now();
+    // The queue keeps this object, so a fallback updates what its running entry reports.
+    const streamJob = { ...job, provider: currentCandidate.name, model: initialModel || currentCandidate.name };
     return await queue.enqueue(async ({ queued_ms, position }) => {
       if (onQueueEntered) onQueueEntered({ queued_ms, position });
       if (signal?.aborted) {
@@ -283,6 +285,8 @@ async function routeStream({
               }
               candidate = next;
               currentCandidate = next;
+              streamJob.provider = next.name;
+              streamJob.model = next.name;
               currentProbe = holdsProbe(next.name);
               if (onProvider) {
                 onProvider({
@@ -304,7 +308,7 @@ async function routeStream({
       } finally {
         releaseStreamSlot();
       }
-    }, { ...job, provider: currentCandidate.name, model: initialModel || currentCandidate.name }, { onQueued, signal });
+    }, streamJob, { onQueued, signal });
   } finally {
     if (currentProbe) {
       releaseProbe(currentCandidate.name);

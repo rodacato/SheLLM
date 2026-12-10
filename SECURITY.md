@@ -31,7 +31,7 @@ The SPA's own files (JS, CSS, images, the manifest and the worker) are served wi
 
 **Brute-force protection:** Failed login attempts are tracked per IP address using an in-memory sliding window. After `SHELLM_ADMIN_MAX_ATTEMPTS` failures within the window, further attempts from that IP are rejected with `429 Too Many Requests` and a `Retry-After` header.
 
-**Audit logging:** All admin authentication attempts (success and failure) are logged via the structured JSON logger. Failed attempts include: IP address, attempted username, and failure reason (`missing_header`, `invalid_encoding`, `invalid_format`, `wrong_password`, `wrong_username`). Successful attempts log the IP and username at `info` level.
+**Audit logging:** All admin authentication attempts (success and failure) are logged via the structured JSON logger. Failed attempts include: IP address, attempted username, and failure reason (`missing_header`, `invalid_encoding`, `invalid_format`, `wrong_password`, `wrong_username`). Successful attempts log the IP and username at `info` level. Admin changes (keys, providers, log clears) are written to `admin_audit_logs`, which the daily pruner empties of rows older than 90 days (`AUDIT_RETENTION_DAYS` in `src/db/audit.js`).
 
 **Password strength enforcement:** At startup, if `SHELLM_ADMIN_PASSWORD` is set, the service warns if the password is shorter than 12 characters or matches a list of commonly used weak passwords. **In production (`NODE_ENV=production`), the server refuses to start with a weak password.**
 

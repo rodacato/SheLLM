@@ -92,11 +92,13 @@ function buildArgs({ parts, response_format, model, effort }) {
   if (cliModel(model)) args.push('-m', cliModel(model));
   // Without a level codex keeps its own configuration's. Reject unsupported levels here (400)
   // rather than interpolating arbitrary values into TOML overrides or failing with 502 from the CLI.
-  if (effort != null) {
-    if (!EFFORTS.includes(effort)) {
-      throw invalidRequest(`Codex does not support reasoning effort "${effort}". Supported: ${EFFORTS.join(', ')}`);
+  // /v1/messages accepts claude's max, and a fallback can carry it here: xhigh is codex's ceiling.
+  const level = effort === 'max' ? 'xhigh' : effort;
+  if (level != null) {
+    if (!EFFORTS.includes(level)) {
+      throw invalidRequest(`Codex does not support reasoning effort "${level}". Supported: ${EFFORTS.join(', ')}`);
     }
-    args.push('-c', `model_reasoning_effort="${effort}"`);
+    args.push('-c', `model_reasoning_effort="${level}"`);
   }
   if (wantsSchema(response_format)) args.push('--output-schema', SCHEMA_FILE);
   const images = imagesOf(parts);

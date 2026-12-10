@@ -33,7 +33,15 @@ function validatePasswordStrength(password) {
   return warnings;
 }
 
+// A full table fails closed: evicting a tracked IP would reset the lockout of whoever filled it.
+function tableFullFor(ip) {
+  if (failedAttempts.has(ip) || failedAttempts.size < MAX_TRACKED_IPS) return false;
+  pruneFailedAttempts();
+  return failedAttempts.size >= MAX_TRACKED_IPS;
+}
+
 function isRateLimited(ip) {
+  if (tableFullFor(ip)) return Math.ceil(ADMIN_WINDOW_MS / 1000);
   const timestamps = failedAttempts.get(ip);
   if (!timestamps) return 0;
 
@@ -72,11 +80,7 @@ function pruneFailedAttempts(now = Date.now()) {
 function recordFailedAttempt(ip, now = Date.now()) {
   if (failedAttempts.size >= MAX_TRACKED_IPS && !failedAttempts.has(ip)) {
     pruneFailedAttempts(now);
-    // Under a distributed flood of active IPs, evict the oldest tracked entry so memory stays bounded.
-    while (failedAttempts.size >= MAX_TRACKED_IPS) {
-      const oldestKey = failedAttempts.keys().next().value;
-      failedAttempts.delete(oldestKey);
-    }
+    if (failedAttempts.size >= MAX_TRACKED_IPS) return;
   }
   if (!failedAttempts.has(ip)) {
     failedAttempts.set(ip, []);
