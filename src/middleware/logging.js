@@ -24,16 +24,24 @@ function requestLogger(req, res, next) {
   const start = Date.now();
   let logged = false;
 
-  function record() {
+  function record({ aborted = false } = {}) {
     if (logged) return;
     logged = true;
+
+    const status = aborted ? 499 : res.statusCode;
+    const errorCode = aborted
+      ? (res.locals.error_code || 'client_aborted')
+      : (res.locals.error_code || null);
+    if (aborted && !res.locals.error_code) {
+      res.locals.error_code = errorCode;
+    }
 
     const duration_ms = Date.now() - start;
     const entry = {
       event: 'request',
       method: req.method,
       url: req.originalUrl || req.url,
-      status: res.statusCode,
+      status,
       duration_ms,
       request_id: req.requestId || null,
       client: req.clientName || null,
@@ -42,15 +50,17 @@ function requestLogger(req, res, next) {
       origin: req.headers?.origin || null,
     };
 
-    if (res.statusCode >= 500) {
+    if (status >= 500) {
       logger.error(entry);
-    } else if (res.statusCode >= 400) {
+    } else if (status >= 400) {
       logger.warn(entry);
     } else if (!isUnder(req.url, QUIET_PATHS)) {
       logger.info(entry);
     }
 
-    if (!isUnder(req.url, UNMEASURED_PATHS)) metrics.recordHttp(req, res, duration_ms);
+    if (!isUnder(req.url, UNMEASURED_PATHS)) {
+      metrics.recordHttp(req, aborted ? { statusCode: 499 } : res, duration_ms);
+    }
     metrics.recordLlm(res);
 
     // Persist /v1/* requests to SQLite and emit for live feed. A CORS preflight is not a call
@@ -64,10 +74,10 @@ function requestLogger(req, res, next) {
         client_id: req.clientId || null,
         method: req.method,
         path: req.path || req.url.split('?')[0],
-        error_code: res.locals.error_code || null,
+        error_code: errorCode,
         provider: res.locals.provider || null,
         model: res.locals.model || null,
-        status: res.statusCode,
+        status,
         duration_ms,
         queued_ms: res.locals.queued_ms ?? null,
         tokens: billableTokens(usage),
@@ -86,9 +96,9 @@ function requestLogger(req, res, next) {
     }
   }
 
-  res.on('finish', record);
+  res.on('finish', () => record());
   res.on('close', () => {
-    if (!res.writableFinished) record();
+    if (!res.writableFinished) record({ aborted: true });
   });
 
   next();

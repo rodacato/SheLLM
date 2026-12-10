@@ -151,6 +151,7 @@ async function dispatchStream(req, res, params, {
             disconnectCheck = null;
           }
         }, 1000);
+        disconnectCheck.unref?.();
         if (typeof res.on === 'function') {
           res.on('finish', () => {
             if (disconnectCheck) {
@@ -176,6 +177,11 @@ async function dispatchStream(req, res, params, {
       onProvider({ provider }) {
         activeProvider = provider;
         res.locals.provider = provider;
+        reportedUsage = null;
+        res.locals.usage = null;
+        res.locals.cost_usd = null;
+        res.locals.metrics = null;
+        res.locals.cost_estimate_usd = null;
       },
       onStreamStart(info) {
         if (ac.signal.aborted || res.writableEnded) return;

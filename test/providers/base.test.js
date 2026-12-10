@@ -85,10 +85,27 @@ describe('base execute', () => {
 
     ac.abort();
     await assert.rejects(() => run, (err) => err.name === 'AbortError');
+    assert.strictEqual(activeChildren.size, 0);
+  });
 
-    for (let i = 0; i < 50 && activeChildren.size > 0; i++) {
-      await new Promise((r) => setTimeout(r, 20));
-    }
+  it('holds execute() pending on abort until the dying child actually exits', async () => {
+    const ac = new AbortController();
+    // Trap SIGTERM and delay exit by 150ms to verify execute() does not settle before close.
+    const script = 'process.on("SIGTERM", () => setTimeout(() => process.exit(0), 150)); setInterval(() => {}, 1000);';
+    let settled = false;
+    const run = execute('node', ['-e', script], { timeout: 10000, signal: ac.signal })
+      .catch((err) => { settled = true; throw err; });
+
+    // Give node enough time to install its SIGTERM handler before aborting.
+    await new Promise((r) => setTimeout(r, 80));
+    const abortedAt = Date.now();
+    ac.abort();
+
+    await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(settled, false, 'execute() must stay pending while the child is still alive');
+
+    await assert.rejects(() => run, (err) => err.name === 'AbortError');
+    assert.ok(Date.now() - abortedAt >= 100, 'execute() rejected before the child finished its SIGTERM delay');
     assert.strictEqual(activeChildren.size, 0);
   });
 

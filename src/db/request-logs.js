@@ -24,6 +24,15 @@ function buildLogWhereClause(filters, db) {
   const conditions = [];
   const params = [];
 
+  for (const name of ['provider', 'client', 'model', 'error_code', 'from', 'to']) {
+    if (filters[name] !== undefined && typeof filters[name] !== 'string') {
+      return { error: `Filter "${name}" must be a single string value` };
+    }
+  }
+  if (filters.status !== undefined && typeof filters.status !== 'string' && typeof filters.status !== 'number') {
+    return { error: 'Filter "status" must be a class (5 or 5xx) or a code (502)' };
+  }
+
   if (filters.provider) {
     conditions.push('provider = ?');
     params.push(filters.provider);

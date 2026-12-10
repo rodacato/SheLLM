@@ -155,25 +155,19 @@ async function routeStream({
           const candidateModel = candidate === primary ? model : candidate.name;
           const isFallback = candidate.name !== primary.name;
           const cliStart = Date.now();
+          lastUsage = null;
+
+          // Defer onStreamStart until the winning provider actually emits content (or finishes
+          // empty) so fallback streams announce the winning model and pre-content failures never
+          // leave an unclosed block open before an error event.
+          const ensureStreamStarted = () => {
+            if (!streamStarted && !signal?.aborted) {
+              streamStarted = true;
+              if (onStreamStart) onStreamStart({ provider: candidate.name, model: candidateModel });
+            }
+          };
 
           try {
-            if (!streamStarted) {
-              if (signal?.aborted) {
-                return {
-                  provider: candidate.name,
-                  model: candidateModel,
-                  queued_ms,
-                  queue_position: position,
-                  cli_ms: Date.now() - cliStart,
-                  ttft_ms: ttftMs,
-                  aborted: true,
-                  ...(isFallback && { original_provider: primary.name }),
-                };
-              }
-              if (onStreamStart) onStreamStart({ provider: candidate.name, model: candidateModel });
-              streamStarted = true;
-            }
-
             const streamFn = candidate.chatStream;
             if (streamFn) {
               logger.debug({ event: 'stream_calling_provider', provider: candidate.name, hasChatStream: true });
@@ -191,6 +185,7 @@ async function routeStream({
                   if (onUsage) onUsage(lastUsage);
                 }
                 if (event.type === 'delta') {
+                  ensureStreamStarted();
                   const isFirst = !emittedContent;
                   emittedContent = true;
                   if (isFirst) {
@@ -217,6 +212,7 @@ async function routeStream({
                   };
                   if (onUsage) onUsage(lastUsage);
                 }
+                ensureStreamStarted();
                 const isFirst = !emittedContent;
                 emittedContent = true;
                 if (isFirst) ttftMs = Date.now() - streamStart;
@@ -241,6 +237,7 @@ async function routeStream({
               };
             }
 
+            ensureStreamStarted();
             recordSuccess(candidate.name);
             if (isFallback) {
               logger.info({ event: 'fallback_success', original: primary.name, actual: candidate.name, request_id });
