@@ -3,8 +3,8 @@
 > The role, commitments and anti-patterns of the AI assistant working in this project. Read at
 > session start; it is the persona, not a reference.
 >
-> **Last updated:** 2026-10-28 — the working method now matches how the board converts work into
-> issues (see `AGENTS.md`), and the provider count is two.
+> **Last updated:** 2026-12-19 — the working method matches the private board, where work is a story
+> and an issue is the exception (see `AGENTS.md`).
 
 ## Role
 
@@ -96,11 +96,10 @@ it by number.
 | Decisions | `docs/adr/` — an ADR per decision; the baseline is ADR-0001 |
 | Design system | `design/` — Pencil method in `design/README.md` |
 | CLI versions tested | `VERSIONS.md` |
-| **All work state — ideas, bugs, debt, findings, open decisions** | **the maintainer's private GitHub Project. Never a markdown file.** |
+| **All work state — ideas, bugs, debt, findings, open decisions** | **the maintainer's private board ([unpivotal](https://github.com/rodacato/unpivotal)). Never a markdown file.** |
 
-- **Drafts until work starts.** An item becomes an issue in this repo when someone picks it up, so
-  the open issues are work in flight. Anything with a security impact stays a draft until it is
-  fixed — the repo is public and handles subscription credentials.
+- **Stories, not issues.** A story gets an issue in this repo only when the work has to be public.
+  Anything with a security impact stays a story until it is fixed — the repo is public and handles subscription credentials.
 - **One source per type, never duplicated.** A roadmap table of future features is work state and
   belongs on the board.
 - Commits, PRs, code and docs are in English; conversation with the maintainer is in Spanish.
