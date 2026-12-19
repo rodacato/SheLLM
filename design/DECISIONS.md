@@ -24,8 +24,8 @@ unchanged: the range already merged and cited wins, the unmerged one moves. Comm
 **D14 resolved 2026-09-20** — it was a design-audit card, not a `D<n>` here; the verdict pattern now covers the circuit state, provider sign-in and the burn rate. Each reads a fact the server already had rather than a threshold someone picked: `retry_at` comes from the breaker's own RESET_MS, the sign-in command from the provider module, and the burn rate is judged against the weekly window beside it.
 
 **D2–D14 are spent.** The 2026-09-20 design audit claimed that range and most of it landed; two
-entries survive as drafts on the project board, cited there by number. New findings start at
-**D15** — reusing a number would collide with a card that still says "Design audit D11".
+entries outlived it as cards on the former project board, cited there by number. New findings start at
+**D15** — reusing a number would collide with a card that says "Design audit D11".
 
 **D21–D29 are spent too.** The 2026-09-20 motion audit claimed that range the same way —
 seven findings and two 🐞 bugs, now carried in the ledger at the end of this file. Two of them, D22 and D28, are the mobile drawer, which
@@ -118,7 +118,7 @@ is what the next decision needs.
 |---|---|---|---|
 | D9 | gap | Down, empty and idle render identically | Landed |
 | D10 | gap | A PWA with no offline state | Landed |
-| D11 | gap | The hung request has no home | Resolved 2026-09-27 by `5d3ec09` — the board card still has to be moved to Done by hand |
+| D11 | gap | The hung request has no home | Resolved 2026-09-27 by `5d3ec09` |
 | D12 | gap | Auto-refreshing data with no "as of" | Landed — the stamp's prominence became D38 |
 | D13 | gap | The Errors table is last | Landed |
 | D14 | lift | The product wrote one verdict and stopped | Resolved 2026-09-20 — see the note above |
@@ -130,11 +130,11 @@ is what the next decision needs.
 | D30 | vice | One label treatment, five jobs | Landed |
 | D31 | vice | Errors leads on `length > 0` | Landed |
 | D32 | vice | The Logs summary band never joined the system | Landed — `617bd30`, found by the 2026-10-13 board triage. Naming the recipe once is D42 |
-| D33 | drift | The kit export is three versions at once | **Open** — on the project board |
+| D33 | drift | The kit export is three versions at once | Done — its card was closed on the former project board |
 | D34 | drift | The Playground artboard draws a card the CSS stretches | Landed — `1026ea6` stacked the Playground, so nothing stretches; boards redrawn in `0ec6e31` |
 | D35 | vice | Fifteen type sizes, three spellings of one step | Landed — kit 0.3.0 |
-| D36 | drift | `Last 7d` over eighteen hours of data | **Open** — on the project board |
-| D37 | gap | The fold is not drawn | **Open** — on the project board |
+| D36 | drift | `Last 7d` over eighteen hours of data | Done — its card was closed on the former project board |
+| D37 | gap | The fold is not drawn | Done — its card was closed on the former project board |
 | D38 | gap | The freshness stamp is the least visible thing on the page | Closed 2026-10-17 — the Overview, the page that re-reads itself, carries the stamp in its meta row (`0dcbdb9`); the footer stamp on the other pages stays, with no reported cost |
 | D39 | gap | No spacing scale in the kit | Landed — kit 0.3.0 |
 | D40 | gap | Logs buries the aggregate the Overview promotes | Landed in code 2026-10-13 — both pages say `98.2% ok · 12 errors` from one helper (`outcomeSummary`); Logs' panel is now *Outcome*. Boards redrawn 2026-10-14 |
@@ -197,8 +197,8 @@ without checking the read, and requests had no timeout. `poller().every(ms, { no
 | API reference | AP-01 selected state and `terminal_core` claim · AP-02 generic meta description · AP-03 invisible scrollbar · AP-04 invented PATCH colour · AP-05 `<_` mark · AP-06 no icons or share tags · AP-07 no CDN fallback | Landed |
 | Motion | toggle literal → `--dur-fast` · sign-in sweep and grid on `transform` · sign-in press veil · Playground scroll honours reduced motion and skips when in view · spinner stops on a whole 500 ms turn (shared) · landing hero without fade, stagger per batch, admin motion tokens · health dot pulse removed (static, dims after two missed polls) · update-in-progress pulse dot added | Landed. Every other candidate was rejected on the four-gate; the audit's list stands as the record |
 
-Also resolved by this pass: **D11** — `5d3ec09` gave the hung request a home on Overview and Logs;
-its board card still has to be moved to Done by hand. **D48** — verdict recorded in its row. **D66** — premise
+Also resolved by this pass: **D11** — `5d3ec09` gave the hung request a home on Overview and Logs.
+**D48** — verdict recorded in its row. **D66** — premise
 corrected in its row; the decision stays open. D21's width ramp was reviewed and kept.
 
 | # | Decision | Status |
